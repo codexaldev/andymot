@@ -35,4 +35,14 @@ return [
         ],
     ],
 
+    'document_lookup' => [
+        'driver' => (string) env('DOCUMENT_LOOKUP_DRIVER', 'http'),
+        'base_url' => (string) env('DOCUMENT_LOOKUP_BASE_URL', ''),
+        'token' => (string) env('DOCUMENT_LOOKUP_TOKEN', ''),
+        'timeout' => (int) env('DOCUMENT_LOOKUP_TIMEOUT', 4),
+        'cache_minutes' => (int) env('DOCUMENT_LOOKUP_CACHE_MINUTES', 1440),
+        'dni_path' => (string) env('DOCUMENT_LOOKUP_DNI_PATH', '/v2/reniec/dni?numero={number}'),
+        'ruc_path' => (string) env('DOCUMENT_LOOKUP_RUC_PATH', '/v2/sunat/ruc?numero={number}'),
+    ],
+
 ];
