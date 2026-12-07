@@ -24,6 +24,16 @@ export type AuthPermissions = {
     view_audit_log: boolean;
     view_fiscal: boolean;
     view_costs: boolean;
+    view_employees: boolean;
+    manage_employees: boolean;
+    view_clients: boolean;
+    create_clients: boolean;
+    update_clients: boolean;
+    anonymize_clients: boolean;
+    view_vehicles: boolean;
+    create_vehicles: boolean;
+    update_vehicles: boolean;
+    transfer_vehicle_owner: boolean;
 };
 
 export type Auth = {

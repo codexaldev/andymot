@@ -1,6 +1,10 @@
 import type {
     BranchContextModeCode,
+    CommissionTypeCode,
     CurrencyCodeValue,
+    DocumentTypeCode,
+    FuelTypeCode,
+    MechanicSpecialtyCode,
     TaxRegimeCode,
     UserRoleCode,
     WhatsappTemplateKey,
@@ -68,6 +72,43 @@ export const BRANCH_CONTEXT_MODE_LABELS: Record<BranchContextModeCode, string> =
         global_fiscal: 'Vista Fiscal Global (Solo lectura)',
     };
 
+export const DOCUMENT_TYPE_LABELS: Record<DocumentTypeCode, string> = {
+    dni: 'DNI',
+    ruc: 'RUC',
+    ce: 'Carné de extranjería (CE)',
+    passport: 'Pasaporte',
+};
+
+export const MECHANIC_SPECIALTY_LABELS: Record<MechanicSpecialtyCode, string> =
+    {
+        engine: 'Motor y transmisión',
+        electrical: 'Sistema eléctrico',
+        bodywork: 'Carrocería y chasis',
+        general: 'Mecánica general',
+    };
+
+export const COMMISSION_TYPE_LABELS: Record<CommissionTypeCode, string> = {
+    percentage_labor: 'Porcentaje sobre mano de obra (%)',
+    fixed_per_service: 'Monto fijo por servicio',
+    none: 'Sin comisión',
+};
+
+export const FUEL_TYPE_LABELS: Record<FuelTypeCode, string> = {
+    gasoline: 'Gasolina',
+    lpg: 'GLP',
+    cng: 'GNV',
+    dual_lpg: 'Dual Gasolina / GLP',
+    dual_cng: 'Dual Gasolina / GNV',
+};
+
+export const BAJAJ_MODEL_SUGGESTIONS: readonly string[] = [
+    'Torito RE 4T',
+    'Torito RE 2T',
+    'Torito Crom',
+    'Maxima Z',
+    'Maxima C',
+];
+
 export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     auth: 'Autenticación',
     security: 'Seguridad / 2FA',
@@ -76,6 +117,9 @@ export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     branches: 'Sucursales',
     company: 'Empresa',
     tax_rates: 'Tasas tributarias',
+    employees: 'Empleados y mecánicos',
+    clients: 'Clientes',
+    vehicles: 'Mototaxis Bajaj',
     default: 'General',
 };
 
@@ -96,6 +140,8 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
     two_factor_confirmed: '2FA confirmado',
     two_factor_disabled: '2FA desactivado',
     two_factor_reset_cli: 'Rescate 2FA vía CLI',
+    client_anonymized: 'PII de cliente anonimizado',
+    owner_transferred: 'Cambio de propietario',
 };
 
 export function getLabel<K extends string>(

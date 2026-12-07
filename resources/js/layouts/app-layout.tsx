@@ -1,8 +1,10 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
+    Bike,
     Building2,
     CheckCircle2,
+    ContactRound,
     Eye,
     FileSpreadsheet,
     GitBranch,
@@ -15,6 +17,7 @@ import {
     ScrollText,
     ShieldCheck,
     Users,
+    Wrench,
     X,
 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
@@ -40,6 +43,8 @@ import {
 import { cn } from '@/lib/utils';
 import { dashboard, logout } from '@/routes';
 import { update as branchContextUpdate } from '@/routes/branch-context';
+import { index as clientsIndex } from '@/routes/clients';
+import { index as employeesIndex } from '@/routes/employees';
 import { overview as fiscalOverview } from '@/routes/fiscal';
 import { index as auditLogIndex } from '@/routes/settings/audit-log';
 import { index as branchesIndex } from '@/routes/settings/branches';
@@ -48,6 +53,7 @@ import { edit as passwordEdit } from '@/routes/settings/password';
 import { index as sessionsIndex } from '@/routes/settings/sessions';
 import { edit as twoFactorEdit } from '@/routes/settings/two-factor';
 import { index as usersIndex } from '@/routes/settings/users';
+import { index as vehiclesIndex } from '@/routes/vehicles';
 import type { SharedPageProps } from '@/types';
 
 type AppLayoutProps = {
@@ -77,6 +83,24 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: dashboard.url(),
             icon: LayoutDashboard,
             visible: true,
+        },
+        {
+            label: 'Clientes',
+            href: clientsIndex.url(),
+            icon: ContactRound,
+            visible: auth.can.view_clients,
+        },
+        {
+            label: 'Mototaxis Bajaj',
+            href: vehiclesIndex.url(),
+            icon: Bike,
+            visible: auth.can.view_vehicles,
+        },
+        {
+            label: 'Empleados y mecánicos',
+            href: employeesIndex.url(),
+            icon: Wrench,
+            visible: auth.can.view_employees,
         },
         {
             label: 'Vista fiscal',
@@ -194,7 +218,8 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                             const Icon = item.icon;
                             const isActive =
                                 currentUrl === item.href ||
-                                currentUrl.startsWith(`${item.href}?`);
+                                currentUrl.startsWith(`${item.href}?`) ||
+                                currentUrl.startsWith(`${item.href}/`);
 
                             return (
                                 <Link
@@ -283,7 +308,10 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                                     const Icon = item.icon;
                                     const isActive =
                                         currentUrl === item.href ||
-                                        currentUrl.startsWith(`${item.href}?`);
+                                        currentUrl.startsWith(
+                                            `${item.href}?`,
+                                        ) ||
+                                        currentUrl.startsWith(`${item.href}/`);
 
                                     return (
                                         <Link
