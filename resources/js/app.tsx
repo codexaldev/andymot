@@ -1,10 +1,11 @@
 import { createInertiaApp } from '@inertiajs/react';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const fallbackAppName = import.meta.env.VITE_APP_NAME || 'CODEXAL';
 
 void createInertiaApp({
-    title: (title) => (title ? `${title} - ${appName}` : appName),
+    title: (title) =>
+        title ? `${title} - ${fallbackAppName}` : fallbackAppName,
     progress: {
-        color: '#4B5563',
+        color: 'var(--brand-primary, #1D4ED8)',
     },
 });
