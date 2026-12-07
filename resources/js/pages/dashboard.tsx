@@ -2,10 +2,14 @@ import { Link, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     Building2,
+    FileSpreadsheet,
+    GitBranch,
     KeyRound,
     MonitorSmartphone,
     Percent,
+    ScrollText,
     ShieldCheck,
+    Users,
 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -19,10 +23,20 @@ import {
 } from '@/components/ui/card';
 import { AppLayout } from '@/layouts/app-layout';
 import { roundTotal } from '@/lib/decimal';
-import { TAX_REGIME_DESCRIPTIONS, TAX_REGIME_LABELS } from '@/lib/labels';
+import {
+    BRANCH_CONTEXT_MODE_LABELS,
+    TAX_REGIME_DESCRIPTIONS,
+    TAX_REGIME_LABELS,
+    USER_ROLE_LABELS,
+} from '@/lib/labels';
+import { overview as fiscalOverview } from '@/routes/fiscal';
+import { index as auditLogIndex } from '@/routes/settings/audit-log';
+import { index as branchesIndex } from '@/routes/settings/branches';
 import { edit as companyEdit } from '@/routes/settings/company';
 import { edit as passwordEdit } from '@/routes/settings/password';
 import { index as sessionsIndex } from '@/routes/settings/sessions';
+import { edit as twoFactorEdit } from '@/routes/settings/two-factor';
+import { index as usersIndex } from '@/routes/settings/users';
 import type {
     CurrencyCodeValue,
     SharedPageProps,
@@ -55,13 +69,13 @@ export default function Dashboard({
     companySummary,
     defaultTaxRate,
 }: DashboardProps) {
-    const { auth } = usePage<SharedPageProps>().props;
+    const { auth, branchContext } = usePage<SharedPageProps>().props;
     const isNrus = companySummary.tax_regime === 'NRUS';
 
     return (
         <AppLayout
             title="Panel principal"
-            subtitle="Núcleo administrativo y configuración base del sistema"
+            subtitle="Núcleo administrativo multisucursal, RBAC y configuración fiscal"
         >
             {isNrus && (
                 <Alert variant="warning">
@@ -130,21 +144,49 @@ export default function Dashboard({
                     <CardHeader>
                         <div className="flex items-center justify-between">
                             <CardDescription>
-                                Seguridad de acceso
+                                Contexto y rol activo
                             </CardDescription>
                             <ShieldCheck className="size-4 text-primary" />
                         </div>
                         <CardTitle className="text-xl">
-                            Sesión protegida
+                            {auth.user?.role
+                                ? USER_ROLE_LABELS[auth.user.role]
+                                : 'Usuario autenticado'}
                         </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-2 text-sm text-muted-foreground">
                         <p>
-                            Registro público deshabilitado, limitación de
-                            intentos de acceso y sesiones almacenadas en base de
-                            datos.
+                            Contexto:{' '}
+                            <span className="font-medium text-foreground">
+                                {branchContext?.current_branch
+                                    ? `${branchContext.current_branch.code} — ${branchContext.current_branch.name}`
+                                    : branchContext
+                                      ? BRANCH_CONTEXT_MODE_LABELS[
+                                            branchContext.mode
+                                        ]
+                                      : 'Sin contexto'}
+                            </span>
                         </p>
-                        <Badge variant="success">Entorno operativo</Badge>
+                        <div className="flex flex-wrap gap-2 pt-1">
+                            {auth.user && (
+                                <Badge variant="secondary">
+                                    Tope desc.:{' '}
+                                    {roundTotal(auth.user.max_discount_percent)}
+                                    %
+                                </Badge>
+                            )}
+                            <Badge
+                                variant={
+                                    auth.user?.two_factor_enabled
+                                        ? 'success'
+                                        : 'warning'
+                                }
+                            >
+                                {auth.user?.two_factor_enabled
+                                    ? '2FA activo'
+                                    : '2FA inactivo'}
+                            </Badge>
+                        </div>
                     </CardContent>
                 </Card>
             </div>
@@ -153,29 +195,67 @@ export default function Dashboard({
                 <CardHeader>
                     <CardTitle>Accesos rápidos</CardTitle>
                     <CardDescription>
-                        Administra los parámetros de identidad, tributos y
-                        seguridad de tu cuenta.
+                        Administra sucursales, personal, seguridad 2FA y
+                        auditoría según tus permisos.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-wrap gap-3">
-                    {auth.can.manage_company_settings && (
+                    {auth.can.manage_branches && (
                         <Button asChild>
+                            <Link href={branchesIndex.url()}>
+                                <GitBranch className="size-4" />
+                                Sucursales
+                            </Link>
+                        </Button>
+                    )}
+                    {auth.can.manage_users && (
+                        <Button variant="outline" asChild>
+                            <Link href={usersIndex.url()}>
+                                <Users className="size-4" />
+                                Usuarios y roles
+                            </Link>
+                        </Button>
+                    )}
+                    {auth.can.manage_company_settings && (
+                        <Button variant="outline" asChild>
                             <Link href={companyEdit.url()}>
                                 <Building2 className="size-4" />
-                                Configurar empresa y tributos
+                                Empresa y tributos
+                            </Link>
+                        </Button>
+                    )}
+                    {auth.can.view_fiscal && (
+                        <Button variant="outline" asChild>
+                            <Link href={fiscalOverview.url()}>
+                                <FileSpreadsheet className="size-4" />
+                                Vista fiscal
+                            </Link>
+                        </Button>
+                    )}
+                    {auth.can.view_audit_log && (
+                        <Button variant="outline" asChild>
+                            <Link href={auditLogIndex.url()}>
+                                <ScrollText className="size-4" />
+                                Bitácora de auditoría
                             </Link>
                         </Button>
                     )}
                     <Button variant="outline" asChild>
+                        <Link href={twoFactorEdit.url()}>
+                            <ShieldCheck className="size-4" />
+                            Seguridad 2FA
+                        </Link>
+                    </Button>
+                    <Button variant="outline" asChild>
                         <Link href={sessionsIndex.url()}>
                             <MonitorSmartphone className="size-4" />
-                            Gestionar sesiones activas
+                            Sesiones activas
                         </Link>
                     </Button>
                     <Button variant="outline" asChild>
                         <Link href={passwordEdit.url()}>
                             <KeyRound className="size-4" />
-                            Cambiar mi contraseña
+                            Cambiar contraseña
                         </Link>
                     </Button>
                 </CardContent>

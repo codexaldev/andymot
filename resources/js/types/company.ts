@@ -60,5 +60,6 @@ export type SharedPageProps = {
     name: string;
     company: CompanyBranding;
     auth: import('./auth').Auth;
+    branchContext: import('./branch').BranchContextProp | null;
     flash: FlashMessages;
 };

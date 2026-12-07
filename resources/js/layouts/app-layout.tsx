@@ -3,11 +3,18 @@ import {
     AlertCircle,
     Building2,
     CheckCircle2,
+    Eye,
+    FileSpreadsheet,
+    GitBranch,
+    Globe,
     KeyRound,
     LayoutDashboard,
     LogOut,
     Menu,
     MonitorSmartphone,
+    ScrollText,
+    ShieldCheck,
+    Users,
     X,
 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
@@ -16,14 +23,31 @@ import { CompanyBrandMark } from '@/components/company-brand-mark';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
 import { useBrandTheme } from '@/hooks/use-brand-theme';
-import { TAX_REGIME_LABELS } from '@/lib/labels';
+import {
+    BRANCH_CONTEXT_MODE_LABELS,
+    TAX_REGIME_LABELS,
+    USER_ROLE_LABELS,
+} from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import { dashboard, logout } from '@/routes';
+import { update as branchContextUpdate } from '@/routes/branch-context';
+import { overview as fiscalOverview } from '@/routes/fiscal';
+import { index as auditLogIndex } from '@/routes/settings/audit-log';
+import { index as branchesIndex } from '@/routes/settings/branches';
 import { edit as companyEdit } from '@/routes/settings/company';
 import { edit as passwordEdit } from '@/routes/settings/password';
 import { index as sessionsIndex } from '@/routes/settings/sessions';
+import { edit as twoFactorEdit } from '@/routes/settings/two-factor';
+import { index as usersIndex } from '@/routes/settings/users';
 import type { SharedPageProps } from '@/types';
 
 type AppLayoutProps = {
@@ -41,7 +65,7 @@ type NavItem = {
 
 export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
     const page = usePage<SharedPageProps>();
-    const { company, auth, flash } = page.props;
+    const { company, auth, branchContext, flash } = page.props;
     const currentUrl = page.url;
     const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -55,10 +79,40 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             visible: true,
         },
         {
+            label: 'Vista fiscal',
+            href: fiscalOverview.url(),
+            icon: FileSpreadsheet,
+            visible: auth.can.view_fiscal,
+        },
+        {
+            label: 'Sucursales',
+            href: branchesIndex.url(),
+            icon: GitBranch,
+            visible: auth.can.manage_branches,
+        },
+        {
+            label: 'Usuarios y roles',
+            href: usersIndex.url(),
+            icon: Users,
+            visible: auth.can.manage_users,
+        },
+        {
             label: 'Empresa y tributos',
             href: companyEdit.url(),
             icon: Building2,
             visible: auth.can.manage_company_settings,
+        },
+        {
+            label: 'Bitácora de auditoría',
+            href: auditLogIndex.url(),
+            icon: ScrollText,
+            visible: auth.can.view_audit_log,
+        },
+        {
+            label: 'Seguridad 2FA',
+            href: twoFactorEdit.url(),
+            icon: ShieldCheck,
+            visible: true,
         },
         {
             label: 'Sesiones activas',
@@ -74,11 +128,39 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
         },
     ];
 
+    const visibleNavItems = navItems.filter((item) => item.visible);
+
+    const currentContextValue = branchContext
+        ? branchContext.mode === 'branch' && branchContext.current_branch
+            ? `branch:${branchContext.current_branch.id}`
+            : branchContext.mode
+        : '';
+
+    function handleContextChange(nextValue: string): void {
+        if (nextValue.startsWith('branch:')) {
+            const branchId = Number.parseInt(
+                nextValue.slice('branch:'.length),
+                10,
+            );
+            router.put(
+                branchContextUpdate.url(),
+                { mode: 'branch', branch_id: branchId },
+                { preserveScroll: true },
+            );
+
+            return;
+        }
+
+        router.put(
+            branchContextUpdate.url(),
+            { mode: nextValue, branch_id: null },
+            { preserveScroll: true },
+        );
+    }
+
     function handleLogout(): void {
         router.post(logout.url());
     }
-
-    const visibleNavItems = navItems.filter((item) => item.visible);
 
     return (
         <>
@@ -106,7 +188,7 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
 
                     <nav
                         aria-label="Navegación principal"
-                        className="flex flex-1 flex-col gap-1 p-3"
+                        className="flex flex-1 flex-col gap-1 overflow-y-auto p-3"
                     >
                         {visibleNavItems.map((item) => {
                             const Icon = item.icon;
@@ -136,13 +218,18 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
 
                     <div className="space-y-3 p-4">
                         {auth.user && (
-                            <div className="min-w-0 space-y-0.5">
+                            <div className="min-w-0 space-y-1">
                                 <p className="truncate text-sm font-medium text-foreground">
                                     {auth.user.name}
                                 </p>
                                 <p className="truncate text-xs text-muted-foreground">
                                     {auth.user.email}
                                 </p>
+                                {auth.user.role && (
+                                    <Badge variant="secondary">
+                                        {USER_ROLE_LABELS[auth.user.role]}
+                                    </Badge>
+                                )}
                             </div>
                         )}
                         <Button
@@ -190,7 +277,7 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                             <Separator />
                             <nav
                                 aria-label="Navegación móvil"
-                                className="flex flex-1 flex-col gap-1 p-3"
+                                className="flex flex-1 flex-col gap-1 overflow-y-auto p-3"
                             >
                                 {visibleNavItems.map((item) => {
                                     const Icon = item.icon;
@@ -234,7 +321,7 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
 
                 {/* Main content */}
                 <div className="flex min-w-0 flex-1 flex-col">
-                    <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b bg-card/95 px-4 backdrop-blur-xs lg:px-8">
+                    <header className="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-3 border-b bg-card/95 px-4 py-2 backdrop-blur-xs lg:px-8">
                         <div className="flex items-center gap-3">
                             <Button
                                 type="button"
@@ -258,18 +345,93 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                             </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            {branchContext && branchContext.can_switch ? (
+                                <div className="w-60 sm:w-64">
+                                    <Select
+                                        value={currentContextValue}
+                                        onValueChange={handleContextChange}
+                                    >
+                                        <SelectTrigger
+                                            aria-label="Selector de sucursal y contexto"
+                                            className="h-9 text-xs"
+                                        >
+                                            <SelectValue placeholder="Seleccionar sucursal" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {branchContext.can_global_operational && (
+                                                <SelectItem value="global_operational">
+                                                    Vista Global Operativa (Solo
+                                                    lectura)
+                                                </SelectItem>
+                                            )}
+                                            {branchContext.can_global_fiscal && (
+                                                <SelectItem value="global_fiscal">
+                                                    Vista Fiscal Global (Solo
+                                                    lectura)
+                                                </SelectItem>
+                                            )}
+                                            {branchContext.available_branches.map(
+                                                (branch) => (
+                                                    <SelectItem
+                                                        key={branch.id}
+                                                        value={`branch:${branch.id}`}
+                                                    >
+                                                        {branch.code} —{' '}
+                                                        {branch.name}
+                                                        {branch.is_main
+                                                            ? ' (Principal)'
+                                                            : ''}
+                                                    </SelectItem>
+                                                ),
+                                            )}
+                                        </SelectContent>
+                                    </Select>
+                                </div>
+                            ) : branchContext?.current_branch ? (
+                                <Badge
+                                    variant="outline"
+                                    className="gap-1.5 py-1"
+                                >
+                                    <GitBranch className="size-3.5" />
+                                    {branchContext.current_branch.code} —{' '}
+                                    {branchContext.current_branch.name}
+                                </Badge>
+                            ) : null}
+
                             <Badge variant="secondary">
                                 {company.currency_code} (
                                 {company.currency_symbol})
-                            </Badge>
-                            <Badge variant="outline">
-                                {company.tax_regime}
                             </Badge>
                         </div>
                     </header>
 
                     <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 lg:p-8">
+                        {branchContext?.is_global && (
+                            <Alert variant="warning">
+                                <Globe />
+                                <AlertDescription className="flex flex-wrap items-center gap-2">
+                                    <span className="font-semibold">
+                                        {
+                                            BRANCH_CONTEXT_MODE_LABELS[
+                                                branchContext.mode
+                                            ]
+                                        }
+                                        :
+                                    </span>
+                                    <span>
+                                        Las escrituras operativas están
+                                        bloqueadas en modo global. Selecciona
+                                        una sucursal activa para operar.
+                                    </span>
+                                    <Badge variant="outline" className="gap-1">
+                                        <Eye className="size-3" />
+                                        Solo lectura operativa
+                                    </Badge>
+                                </AlertDescription>
+                            </Alert>
+                        )}
+
                         {flash.success && (
                             <Alert variant="success" role="status">
                                 <CheckCircle2 />
