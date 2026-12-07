@@ -88,7 +88,7 @@ test('inactive user cannot authenticate and deactivated active session is termin
 });
 
 test('user with must_change_password is forced to update password before accessing system', function (): void {
-    $admin = User::factory()->bootstrapAdmin()->mustChangePassword()->create([
+    $admin = User::factory()->generalAdmin()->mustChangePassword()->create([
         'password' => Hash::make('InitialPass123!'),
     ]);
 

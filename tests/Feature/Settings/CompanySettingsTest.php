@@ -21,9 +21,7 @@ beforeEach(function (): void {
 test('guests are redirected and non-admin users are forbidden from company settings and tax rates', function (): void {
     $this->get(route('settings.company.edit'))->assertRedirect(route('login'));
 
-    $regularUser = User::factory()->create([
-        'is_bootstrap_admin' => false,
-    ]);
+    $regularUser = User::factory()->operator()->create();
 
     $taxRate = TaxRate::query()->firstOrFail();
 
@@ -62,8 +60,8 @@ test('guests are redirected and non-admin users are forbidden from company setti
         ->assertForbidden();
 });
 
-test('bootstrap admin validates SUNAT RUC check digit and applies dynamic color branding', function (): void {
-    $admin = User::factory()->bootstrapAdmin()->create();
+test('general admin validates SUNAT RUC check digit and applies dynamic color branding', function (): void {
+    $admin = User::factory()->generalAdmin()->create();
 
     // Reject invalid SUNAT check digit
     $this->actingAs($admin)
@@ -120,10 +118,10 @@ test('bootstrap admin validates SUNAT RUC check digit and applies dynamic color 
         );
 });
 
-test('bootstrap admin can upload, replace, and remove company logo on public disk', function (): void {
+test('general admin can upload, replace, and remove company logo on public disk', function (): void {
     Storage::fake('public');
 
-    $admin = User::factory()->bootstrapAdmin()->create();
+    $admin = User::factory()->generalAdmin()->create();
     $firstLogo = UploadedFile::fake()->image('brand-logo.png', 240, 120);
 
     $this->actingAs($admin)
@@ -162,8 +160,8 @@ test('bootstrap admin can upload, replace, and remove company logo on public dis
     Storage::disk('public')->assertMissing((string) $secondPath);
 });
 
-test('bootstrap admin manages tax rates with 4-decimal precision and protects sole default rate', function (): void {
-    $admin = User::factory()->bootstrapAdmin()->create();
+test('general admin manages tax rates with 4-decimal precision and protects sole default rate', function (): void {
+    $admin = User::factory()->generalAdmin()->create();
     $defaultIgv = TaxRate::query()->where('code', 'IGV')->firstOrFail();
 
     // Cannot deactivate sole default rate

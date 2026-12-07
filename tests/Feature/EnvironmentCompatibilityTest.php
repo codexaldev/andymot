@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Enums\UserRole;
+use App\Models\Branch;
 use App\Models\CompanySetting;
 use App\Models\TaxRate;
 use App\Models\User;
@@ -60,13 +62,16 @@ test('database CHECK constraints enforce valid tax regime, currency, and tax rat
         ->and($insertInvalidRate)->toThrow(QueryException::class);
 });
 
-test('database seeders are idempotent and seed Andy Motors defaults, IGV 18%, and bootstrap admin', function (): void {
+test('database seeders are idempotent and seed Andy Motors defaults, IGV 18%, main branch, and general admin', function (): void {
     $this->seed(DatabaseSeeder::class);
     $this->seed(DatabaseSeeder::class);
+
+    $admin = User::query()->role(UserRole::GeneralAdmin->value)->first();
 
     expect(CompanySetting::query()->count())->toBe(1)
         ->and(CompanySetting::query()->first()?->trade_name)->toBe('Andy Motors')
         ->and(TaxRate::query()->where('code', 'IGV')->first()?->rate)->toBe('18.0000')
-        ->and(User::query()->where('is_bootstrap_admin', true)->count())->toBe(1)
-        ->and(User::query()->where('is_bootstrap_admin', true)->first()?->must_change_password)->toBeTrue();
+        ->and(Branch::query()->where('is_main', true)->count())->toBe(1)
+        ->and($admin)->not->toBeNull()
+        ->and($admin?->must_change_password)->toBeTrue();
 });
