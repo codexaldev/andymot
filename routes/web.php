@@ -11,6 +11,9 @@ use App\Http\Controllers\Clients\ClientController;
 use App\Http\Controllers\Clients\DocumentLookupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Fiscal\FiscalOverviewController;
+use App\Http\Controllers\Inventory\InventoryController;
+use App\Http\Controllers\Inventory\KardexController;
+use App\Http\Controllers\Purchases\PurchaseController;
 use App\Http\Controllers\Settings\ActiveSessionController;
 use App\Http\Controllers\Settings\AuditLogController;
 use App\Http\Controllers\Settings\BranchController;
@@ -152,6 +155,37 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::middleware(['branch.operational', 'permission:suppliers.manage'])->group(function (): void {
             Route::post('/suppliers', [SupplierController::class, 'store'])->name('suppliers.store');
             Route::put('/suppliers/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
+        });
+
+        // Branch-isolated Inventory, Immutable Kardex, Adjustments & Monthly Closures (R-INV-01..04)
+        Route::get('/inventory', [InventoryController::class, 'index'])
+            ->middleware(['permission:inventory.view'])
+            ->name('inventory.index');
+        Route::get('/inventory/kardex', [KardexController::class, 'index'])
+            ->middleware(['permission:inventory.view'])
+            ->name('inventory.kardex');
+        Route::middleware(['branch.operational'])->group(function (): void {
+            Route::post('/inventory/adjust', [InventoryController::class, 'adjust'])
+                ->middleware(['permission:inventory.adjust'])
+                ->name('inventory.adjust');
+            Route::put('/inventory/stocks/{branchStock}', [InventoryController::class, 'updateStockSettings'])
+                ->middleware(['permission:inventory.adjust'])
+                ->name('inventory.stocks.update');
+            Route::post('/inventory/closures', [InventoryController::class, 'closeMonth'])
+                ->middleware(['permission:inventory.close_period'])
+                ->name('inventory.closures.store');
+        });
+
+        // Branch-isolated Purchases & Purchase Price History (R-BR-01 / R-TAX-02)
+        Route::get('/purchases', [PurchaseController::class, 'index'])
+            ->middleware(['permission:purchases.view'])
+            ->name('purchases.index');
+        Route::get('/purchases/price-history/{product}', [PurchaseController::class, 'priceHistory'])
+            ->middleware(['permission:purchases.view'])
+            ->name('purchases.price-history');
+        Route::middleware(['branch.operational', 'permission:purchases.create'])->group(function (): void {
+            Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
+            Route::post('/purchases/{purchase}/return-item', [PurchaseController::class, 'returnItem'])->name('purchases.return-item');
         });
 
         Route::prefix('settings')->name('settings.')->group(function (): void {
