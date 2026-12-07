@@ -1,7 +1,9 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
+    ArrowLeftRight,
     Bike,
+    Boxes,
     Building2,
     CheckCircle2,
     Cog,
@@ -19,6 +21,7 @@ import {
     Package,
     ScrollText,
     ShieldCheck,
+    ShoppingCart,
     Truck,
     Users,
     Wrench,
@@ -50,7 +53,12 @@ import { update as branchContextUpdate } from '@/routes/branch-context';
 import { index as clientsIndex } from '@/routes/clients';
 import { index as employeesIndex } from '@/routes/employees';
 import { overview as fiscalOverview } from '@/routes/fiscal';
+import {
+    index as inventoryIndex,
+    kardex as inventoryKardex,
+} from '@/routes/inventory';
 import { index as productsIndex } from '@/routes/products';
+import { index as purchasesIndex } from '@/routes/purchases';
 import { index as servicesIndex } from '@/routes/services';
 import { index as auditLogIndex } from '@/routes/settings/audit-log';
 import { index as branchesIndex } from '@/routes/settings/branches';
@@ -115,6 +123,24 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: productsIndex.url(),
             icon: Package,
             visible: auth.can.view_products,
+        },
+        {
+            label: 'Inventario',
+            href: inventoryIndex.url(),
+            icon: Boxes,
+            visible: auth.can.view_inventory,
+        },
+        {
+            label: 'Kardex',
+            href: inventoryKardex.url(),
+            icon: ArrowLeftRight,
+            visible: auth.can.view_inventory,
+        },
+        {
+            label: 'Compras',
+            href: purchasesIndex.url(),
+            icon: ShoppingCart,
+            visible: auth.can.view_purchases,
         },
         {
             label: 'Servicios y mano de obra',

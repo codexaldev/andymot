@@ -43,6 +43,11 @@ export type AuthPermissions = {
     manage_suppliers: boolean;
     view_document_series: boolean;
     manage_document_series: boolean;
+    view_inventory: boolean;
+    adjust_inventory: boolean;
+    close_inventory_period: boolean;
+    view_purchases: boolean;
+    create_purchases: boolean;
 };
 
 export type Auth = {

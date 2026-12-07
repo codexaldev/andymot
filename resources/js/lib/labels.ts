@@ -6,8 +6,11 @@ import type {
     DocumentTypeCode,
     FuelTypeCode,
     MechanicSpecialtyCode,
+    PaymentConditionCode,
     ProductOriginCode,
+    PurchaseDocumentTypeCode,
     ServiceCategoryCode,
+    StockMovementTypeCode,
     SunatUnitCodeValue,
     TaxAffectationCode,
     TaxRegimeCode,
@@ -171,6 +174,34 @@ export const DOCUMENT_SERIES_HINTS: Record<DocumentSeriesTypeCode, string> = {
     debit_note_boleta: 'Ej.: BD01, BD02',
 };
 
+export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementTypeCode, string> =
+    {
+        purchase_in: 'Compra (Ingreso)',
+        direct_in: 'Ingreso directo',
+        direct_out: 'Salida directa',
+        reservation_commit_out: 'Liquidación de reserva (Salida)',
+        customer_return_in: 'Devolución de cliente',
+        supplier_return_out: 'Devolución a proveedor',
+        adjustment_in: 'Ajuste manual (+)',
+        adjustment_out: 'Ajuste manual (−)',
+    };
+
+export const PURCHASE_DOCUMENT_TYPE_LABELS: Record<
+    PurchaseDocumentTypeCode,
+    string
+> = {
+    factura: 'Factura',
+    boleta: 'Boleta de venta',
+    internal_receipt: 'Comprobante interno / Recibo',
+    credit_note: 'Nota de crédito',
+    debit_note: 'Nota de débito',
+};
+
+export const PAYMENT_CONDITION_LABELS: Record<PaymentConditionCode, string> = {
+    cash: 'Contado',
+    credit: 'Crédito',
+};
+
 export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     auth: 'Autenticación',
     security: 'Seguridad / 2FA',
@@ -185,6 +216,8 @@ export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     catalog: 'Catálogo y precios',
     suppliers: 'Proveedores',
     document_series: 'Series documentales',
+    inventory: 'Inventario y Kardex',
+    purchases: 'Compras',
     default: 'General',
 };
 
@@ -215,6 +248,12 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
         'Sobrescritura de precio eliminada (servicio)',
     correlative_assigned: 'Correlativo documental asignado',
     document_number_blocked_nrus: 'Emisión de Factura bloqueada (NRUS)',
+    reservation_released: 'Reserva de stock liberada',
+    supplier_return_recorded: 'Devolución a proveedor registrada',
+    manual_stock_adjusted: 'Ajuste manual de inventario',
+    branch_stock_settings_updated: 'Stock mínimo / ubicación actualizado',
+    inventory_month_closed: 'Cierre mensual de inventario',
+    purchase_posted: 'Compra registrada en inventario',
 };
 
 export function getLabel<K extends string>(
