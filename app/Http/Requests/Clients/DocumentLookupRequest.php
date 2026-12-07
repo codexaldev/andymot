@@ -15,7 +15,8 @@ final class DocumentLookupRequest extends FormRequest
     {
         $user = $this->user();
 
-        return $user !== null && ($user->can('clients.create') || $user->can('clients.update'));
+        return $user !== null
+            && ($user->can('clients.create') || $user->can('clients.update') || $user->can('suppliers.manage'));
     }
 
     protected function prepareForValidation(): void

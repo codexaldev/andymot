@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\BranchContextController;
+use App\Http\Controllers\Catalog\ProductCategoryController;
+use App\Http\Controllers\Catalog\ProductController;
+use App\Http\Controllers\Catalog\ServiceController;
 use App\Http\Controllers\Clients\ClientController;
 use App\Http\Controllers\Clients\DocumentLookupController;
 use App\Http\Controllers\DashboardController;
@@ -12,10 +15,12 @@ use App\Http\Controllers\Settings\ActiveSessionController;
 use App\Http\Controllers\Settings\AuditLogController;
 use App\Http\Controllers\Settings\BranchController;
 use App\Http\Controllers\Settings\CompanySettingController;
+use App\Http\Controllers\Settings\DocumentSeriesController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\TaxRateController;
 use App\Http\Controllers\Settings\TwoFactorController;
 use App\Http\Controllers\Settings\UserController;
+use App\Http\Controllers\Suppliers\SupplierController;
 use App\Http\Controllers\Workshop\EmployeeController;
 use App\Http\Controllers\Workshop\VehicleController;
 use Illuminate\Http\RedirectResponse;
@@ -92,7 +97,71 @@ Route::middleware(['auth', 'active'])->group(function (): void {
                 ->name('vehicles.transfer-owner');
         });
 
+        // Spare parts, categories, and branch price overrides (shared catalog + branch overrides; CA-04-01 / CA-04-03 / CA-04-04)
+        Route::get('/products', [ProductController::class, 'index'])
+            ->middleware(['permission:products.view'])
+            ->name('products.index');
+        Route::get('/products/lookup', [ProductController::class, 'lookup'])
+            ->middleware(['permission:products.view'])
+            ->name('products.lookup');
+        Route::middleware(['branch.operational'])->group(function (): void {
+            Route::post('/products', [ProductController::class, 'store'])
+                ->middleware(['permission:products.manage'])
+                ->name('products.store');
+            Route::put('/products/{product}', [ProductController::class, 'update'])
+                ->middleware(['permission:products.manage'])
+                ->name('products.update');
+            Route::put('/products/{product}/branch-price', [ProductController::class, 'upsertBranchPrice'])
+                ->middleware(['permission:branch_prices.manage'])
+                ->name('products.branch-price.upsert');
+            Route::delete('/products/{product}/branch-price', [ProductController::class, 'removeBranchPrice'])
+                ->middleware(['permission:branch_prices.manage'])
+                ->name('products.branch-price.destroy');
+
+            Route::post('/product-categories', [ProductCategoryController::class, 'store'])
+                ->middleware(['permission:products.manage'])
+                ->name('product-categories.store');
+            Route::put('/product-categories/{productCategory}', [ProductCategoryController::class, 'update'])
+                ->middleware(['permission:products.manage'])
+                ->name('product-categories.update');
+        });
+
+        // Workshop labor / services catalog and branch price overrides (SUNAT ZZ)
+        Route::get('/services', [ServiceController::class, 'index'])
+            ->middleware(['permission:services.view'])
+            ->name('services.index');
+        Route::middleware(['branch.operational'])->group(function (): void {
+            Route::post('/services', [ServiceController::class, 'store'])
+                ->middleware(['permission:services.manage'])
+                ->name('services.store');
+            Route::put('/services/{service}', [ServiceController::class, 'update'])
+                ->middleware(['permission:services.manage'])
+                ->name('services.update');
+            Route::put('/services/{service}/branch-price', [ServiceController::class, 'upsertBranchPrice'])
+                ->middleware(['permission:branch_prices.manage'])
+                ->name('services.branch-price.upsert');
+            Route::delete('/services/{service}/branch-price', [ServiceController::class, 'removeBranchPrice'])
+                ->middleware(['permission:branch_prices.manage'])
+                ->name('services.branch-price.destroy');
+        });
+
+        // Suppliers catalog (shared)
+        Route::get('/suppliers', [SupplierController::class, 'index'])
+            ->middleware(['permission:suppliers.view'])
+            ->name('suppliers.index');
+        Route::middleware(['branch.operational', 'permission:suppliers.manage'])->group(function (): void {
+            Route::post('/suppliers', [SupplierController::class, 'store'])->name('suppliers.store');
+            Route::put('/suppliers/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
+        });
+
         Route::prefix('settings')->name('settings.')->group(function (): void {
+            Route::get('/document-series', [DocumentSeriesController::class, 'index'])
+                ->middleware(['permission:document_series.view'])
+                ->name('document-series.index');
+            Route::middleware(['permission:document_series.manage', 'branch.operational'])->group(function (): void {
+                Route::post('/document-series', [DocumentSeriesController::class, 'store'])->name('document-series.store');
+                Route::put('/document-series/{documentSeries}', [DocumentSeriesController::class, 'update'])->name('document-series.update');
+            });
             Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
             Route::put('/password', [PasswordController::class, 'update'])->name('password.update');
 
