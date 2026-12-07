@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Models\Branch;
 use App\Models\User;
 use App\Services\CompanySettingsService;
+use App\Support\Branch\BranchContext;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -15,6 +17,7 @@ class HandleInertiaRequests extends Middleware
 
     public function __construct(
         private readonly CompanySettingsService $companySettingsService,
+        private readonly BranchContext $branchContext,
     ) {}
 
     public function version(Request $request): ?string
@@ -38,19 +41,77 @@ class HandleInertiaRequests extends Middleware
                     'id' => $user->id,
                     'name' => $user->name,
                     'email' => $user->email,
+                    'branch_id' => $user->branch_id,
+                    'role' => $user->primaryRole()?->value,
+                    'max_discount_percent' => $user->maxDiscountPercent(),
                     'is_active' => $user->is_active,
                     'must_change_password' => $user->must_change_password,
-                    'is_bootstrap_admin' => $user->is_bootstrap_admin,
+                    'two_factor_enabled' => $user->hasEnabledTwoFactorAuthentication(),
                 ] : null,
                 'can' => [
-                    'manage_company_settings' => $user instanceof User && $user->can('manage-company-settings'),
-                    'manage_tax_rates' => $user instanceof User && $user->can('manage-tax-rates'),
+                    'manage_company_settings' => $user instanceof User && $user->can('company.manage'),
+                    'manage_tax_rates' => $user instanceof User && $user->can('tax_rates.manage'),
+                    'manage_branches' => $user instanceof User && $user->can('branches.manage'),
+                    'manage_users' => $user instanceof User && $user->can('users.view'),
+                    'view_audit_log' => $user instanceof User && $user->can('audit.view'),
+                    'view_fiscal' => $user instanceof User && $user->can('fiscal.view'),
+                    'view_costs' => $user instanceof User && $user->can('costs.view'),
                 ],
             ],
+            'branchContext' => fn (): ?array => $user instanceof User ? $this->shareBranchContext($user) : null,
             'flash' => [
                 'success' => fn (): mixed => $request->session()->get('success'),
                 'error' => fn (): mixed => $request->session()->get('error'),
             ],
+        ];
+    }
+
+    /**
+     * @return array{
+     *     mode: string,
+     *     is_global: bool,
+     *     current_branch: ?array{id: int, code: string, name: string, sunat_establishment_code: string},
+     *     available_branches: list<array{id: int, code: string, name: string, is_main: bool}>,
+     *     can_switch: bool,
+     *     can_global_operational: bool,
+     *     can_global_fiscal: bool
+     * }
+     */
+    private function shareBranchContext(User $user): array
+    {
+        $canSwitch = $user->branch_id === null && ($user->isGeneralAdmin() || $user->isGlobalAccountant());
+        $currentBranch = $this->branchContext->branch();
+
+        $availableBranches = $canSwitch
+            ? array_values(
+                Branch::query()
+                    ->where('is_active', true)
+                    ->orderByDesc('is_main')
+                    ->orderBy('code')
+                    ->get(['id', 'code', 'name', 'is_main'])
+                    ->map(static fn (Branch $b): array => [
+                        'id' => $b->id,
+                        'code' => $b->code,
+                        'name' => $b->name,
+                        'is_main' => $b->is_main,
+                    ])
+                    ->all(),
+            )
+            : [];
+
+        return [
+            'mode' => $this->branchContext->mode()->value,
+            'is_global' => $this->branchContext->isGlobal(),
+            'current_branch' => $currentBranch instanceof Branch ? [
+                'id' => $currentBranch->id,
+                'code' => $currentBranch->code,
+                'name' => $currentBranch->name,
+                'sunat_establishment_code' => $currentBranch->sunat_establishment_code,
+            ] : null,
+            'available_branches' => $availableBranches,
+            'can_switch' => $canSwitch,
+            'can_global_operational' => $user->isGeneralAdmin(),
+            'can_global_fiscal' => $user->isGeneralAdmin() || $user->isGlobalAccountant(),
         ];
     }
 }
