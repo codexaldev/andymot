@@ -34,6 +34,15 @@ export type AuthPermissions = {
     create_vehicles: boolean;
     update_vehicles: boolean;
     transfer_vehicle_owner: boolean;
+    view_products: boolean;
+    manage_products: boolean;
+    view_services: boolean;
+    manage_services: boolean;
+    manage_branch_prices: boolean;
+    view_suppliers: boolean;
+    manage_suppliers: boolean;
+    view_document_series: boolean;
+    manage_document_series: boolean;
 };
 
 export type Auth = {

@@ -4,8 +4,10 @@ import {
     Bike,
     Building2,
     CheckCircle2,
+    Cog,
     ContactRound,
     Eye,
+    FileDigit,
     FileSpreadsheet,
     GitBranch,
     Globe,
@@ -14,8 +16,10 @@ import {
     LogOut,
     Menu,
     MonitorSmartphone,
+    Package,
     ScrollText,
     ShieldCheck,
+    Truck,
     Users,
     Wrench,
     X,
@@ -46,13 +50,17 @@ import { update as branchContextUpdate } from '@/routes/branch-context';
 import { index as clientsIndex } from '@/routes/clients';
 import { index as employeesIndex } from '@/routes/employees';
 import { overview as fiscalOverview } from '@/routes/fiscal';
+import { index as productsIndex } from '@/routes/products';
+import { index as servicesIndex } from '@/routes/services';
 import { index as auditLogIndex } from '@/routes/settings/audit-log';
 import { index as branchesIndex } from '@/routes/settings/branches';
 import { edit as companyEdit } from '@/routes/settings/company';
+import { index as documentSeriesIndex } from '@/routes/settings/document-series';
 import { edit as passwordEdit } from '@/routes/settings/password';
 import { index as sessionsIndex } from '@/routes/settings/sessions';
 import { edit as twoFactorEdit } from '@/routes/settings/two-factor';
 import { index as usersIndex } from '@/routes/settings/users';
+import { index as suppliersIndex } from '@/routes/suppliers';
 import { index as vehiclesIndex } from '@/routes/vehicles';
 import type { SharedPageProps } from '@/types';
 
@@ -101,6 +109,30 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: employeesIndex.url(),
             icon: Wrench,
             visible: auth.can.view_employees,
+        },
+        {
+            label: 'Repuestos',
+            href: productsIndex.url(),
+            icon: Package,
+            visible: auth.can.view_products,
+        },
+        {
+            label: 'Servicios y mano de obra',
+            href: servicesIndex.url(),
+            icon: Cog,
+            visible: auth.can.view_services,
+        },
+        {
+            label: 'Proveedores',
+            href: suppliersIndex.url(),
+            icon: Truck,
+            visible: auth.can.view_suppliers,
+        },
+        {
+            label: 'Series documentales',
+            href: documentSeriesIndex.url(),
+            icon: FileDigit,
+            visible: auth.can.view_document_series,
         },
         {
             label: 'Vista fiscal',

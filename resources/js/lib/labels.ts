@@ -2,9 +2,14 @@ import type {
     BranchContextModeCode,
     CommissionTypeCode,
     CurrencyCodeValue,
+    DocumentSeriesTypeCode,
     DocumentTypeCode,
     FuelTypeCode,
     MechanicSpecialtyCode,
+    ProductOriginCode,
+    ServiceCategoryCode,
+    SunatUnitCodeValue,
+    TaxAffectationCode,
     TaxRegimeCode,
     UserRoleCode,
     WhatsappTemplateKey,
@@ -109,6 +114,63 @@ export const BAJAJ_MODEL_SUGGESTIONS: readonly string[] = [
     'Maxima C',
 ];
 
+export const PRODUCT_ORIGIN_LABELS: Record<ProductOriginCode, string> = {
+    original: 'Original Bajaj',
+    alternative: 'Alternativo',
+};
+
+export const SUNAT_UNIT_LABELS: Record<SunatUnitCodeValue, string> = {
+    NIU: 'NIU — Unidad (bienes)',
+    LTR: 'LTR — Litro',
+    KGM: 'KGM — Kilogramo',
+    MTR: 'MTR — Metro',
+    ZZ: 'ZZ — Unidad (servicios)',
+};
+
+export const TAX_AFFECTATION_LABELS: Record<TaxAffectationCode, string> = {
+    taxed: 'Gravado (IGV)',
+    exempt: 'Exonerado',
+    unaffected: 'Inafecto',
+};
+
+export const SERVICE_CATEGORY_LABELS: Record<ServiceCategoryCode, string> = {
+    maintenance: 'Mantenimiento preventivo',
+    engine: 'Motor y transmisión',
+    electrical: 'Sistema eléctrico',
+    bodywork: 'Carrocería y chasis',
+    brakes_suspension: 'Frenos y suspensión',
+    conversion_gas: 'Sistema GLP / GNV',
+    diagnostic: 'Diagnóstico técnico',
+    general: 'Servicio general',
+};
+
+export const DOCUMENT_SERIES_TYPE_LABELS: Record<
+    DocumentSeriesTypeCode,
+    string
+> = {
+    internal_sale_note: 'Nota de venta interna (NV)',
+    service_order: 'Orden de servicio (OS)',
+    quote: 'Presupuesto / Cotización (COT)',
+    factura: 'Factura electrónica SUNAT (F)',
+    boleta: 'Boleta de venta electrónica SUNAT (B)',
+    credit_note_factura: 'Nota de crédito de Factura (FC)',
+    credit_note_boleta: 'Nota de crédito de Boleta (BC)',
+    debit_note_factura: 'Nota de débito de Factura (FD)',
+    debit_note_boleta: 'Nota de débito de Boleta (BD)',
+};
+
+export const DOCUMENT_SERIES_HINTS: Record<DocumentSeriesTypeCode, string> = {
+    internal_sale_note: 'Ej.: NV01, NV02',
+    service_order: 'Ej.: OS01, OS02',
+    quote: 'Ej.: COT01, COT02',
+    factura: 'Ej.: F001, F002 (no usar FC ni FD)',
+    boleta: 'Ej.: B001, B002 (no usar BC ni BD)',
+    credit_note_factura: 'Ej.: FC01, FC02',
+    credit_note_boleta: 'Ej.: BC01, BC02',
+    debit_note_factura: 'Ej.: FD01, FD02',
+    debit_note_boleta: 'Ej.: BD01, BD02',
+};
+
 export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     auth: 'Autenticación',
     security: 'Seguridad / 2FA',
@@ -120,6 +182,9 @@ export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     employees: 'Empleados y mecánicos',
     clients: 'Clientes',
     vehicles: 'Mototaxis Bajaj',
+    catalog: 'Catálogo y precios',
+    suppliers: 'Proveedores',
+    document_series: 'Series documentales',
     default: 'General',
 };
 
@@ -142,6 +207,14 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
     two_factor_reset_cli: 'Rescate 2FA vía CLI',
     client_anonymized: 'PII de cliente anonimizado',
     owner_transferred: 'Cambio de propietario',
+    branch_product_price_updated: 'Precio por sucursal actualizado (producto)',
+    branch_product_price_removed:
+        'Sobrescritura de precio eliminada (producto)',
+    branch_service_price_updated: 'Precio por sucursal actualizado (servicio)',
+    branch_service_price_removed:
+        'Sobrescritura de precio eliminada (servicio)',
+    correlative_assigned: 'Correlativo documental asignado',
+    document_number_blocked_nrus: 'Emisión de Factura bloqueada (NRUS)',
 };
 
 export function getLabel<K extends string>(
