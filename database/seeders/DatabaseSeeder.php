@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             RolesAndPermissionsSeeder::class,
             BranchSeeder::class,
             BootstrapAdminSeeder::class,
+            WorkshopDemoSeeder::class,
         ]);
     }
 }

@@ -27,6 +27,16 @@ final class RolesAndPermissionsSeeder extends Seeder
         'costs.view',
         'global.operational.view',
         'global.fiscal.view',
+        'employees.view',
+        'employees.manage',
+        'clients.view',
+        'clients.create',
+        'clients.update',
+        'clients.anonymize',
+        'vehicles.view',
+        'vehicles.create',
+        'vehicles.update',
+        'vehicles.transfer_owner',
     ];
 
     public function run(): void
@@ -53,14 +63,35 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'users.update',
                 'users.toggle_status',
                 'costs.view',
+                'employees.view',
+                'employees.manage',
+                'clients.view',
+                'clients.create',
+                'clients.update',
+                'vehicles.view',
+                'vehicles.create',
+                'vehicles.update',
+                'vehicles.transfer_owner',
             ],
-            // Operator intentionally lacks costs.view (R-RBAC-03).
-            UserRole::Operator->value => [],
+            // Operator intentionally lacks costs.view and employees.manage (R-RBAC-03).
+            UserRole::Operator->value => [
+                'employees.view',
+                'clients.view',
+                'clients.create',
+                'clients.update',
+                'vehicles.view',
+                'vehicles.create',
+                'vehicles.update',
+                'vehicles.transfer_owner',
+            ],
             UserRole::Accountant->value => [
                 'branches.switch',
                 'fiscal.view',
                 'costs.view',
                 'global.fiscal.view',
+                'employees.view',
+                'clients.view',
+                'vehicles.view',
             ],
         ];
 

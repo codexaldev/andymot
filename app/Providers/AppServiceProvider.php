@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace App\Providers;
 
+use App\Contracts\DocumentLookupProvider;
 use App\Models\Branch;
+use App\Models\Client;
 use App\Models\CompanySetting;
+use App\Models\Employee;
 use App\Models\TaxRate;
 use App\Models\User;
+use App\Models\Vehicle;
 use App\Policies\BranchPolicy;
+use App\Policies\ClientPolicy;
 use App\Policies\CompanySettingPolicy;
+use App\Policies\EmployeePolicy;
 use App\Policies\TaxRatePolicy;
 use App\Policies\UserPolicy;
+use App\Policies\VehiclePolicy;
 use App\Services\AuditLogger;
+use App\Services\DocumentLookup\HttpDocumentLookupProvider;
 use App\Support\Branch\BranchContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Events\Failed;
@@ -34,6 +42,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->scoped(BranchContext::class, static fn (): BranchContext => new BranchContext);
+        $this->app->bind(DocumentLookupProvider::class, HttpDocumentLookupProvider::class);
     }
 
     public function boot(): void
@@ -68,6 +77,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(TaxRate::class, TaxRatePolicy::class);
         Gate::policy(Branch::class, BranchPolicy::class);
         Gate::policy(User::class, UserPolicy::class);
+        Gate::policy(Employee::class, EmployeePolicy::class);
+        Gate::policy(Client::class, ClientPolicy::class);
+        Gate::policy(Vehicle::class, VehiclePolicy::class);
 
         Gate::define('manage-company-settings', static fn (User $user): bool => $user->is_active && $user->can('company.manage'));
         Gate::define('manage-tax-rates', static fn (User $user): bool => $user->is_active && $user->can('tax_rates.manage'));

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\BranchContextController;
+use App\Http\Controllers\Clients\ClientController;
+use App\Http\Controllers\Clients\DocumentLookupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Fiscal\FiscalOverviewController;
 use App\Http\Controllers\Settings\ActiveSessionController;
@@ -14,6 +16,8 @@ use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\TaxRateController;
 use App\Http\Controllers\Settings\TwoFactorController;
 use App\Http\Controllers\Settings\UserController;
+use App\Http\Controllers\Workshop\EmployeeController;
+use App\Http\Controllers\Workshop\VehicleController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +44,53 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::get('/fiscal/overview', FiscalOverviewController::class)
             ->middleware(['fiscal.access'])
             ->name('fiscal.overview');
+
+        // Workshop Personnel / Mechanics (branch-isolated; operational writes require concrete branch)
+        Route::get('/employees', [EmployeeController::class, 'index'])
+            ->middleware(['permission:employees.view'])
+            ->name('employees.index');
+        Route::middleware(['permission:employees.manage', 'branch.operational'])->group(function (): void {
+            Route::post('/employees', [EmployeeController::class, 'store'])->name('employees.store');
+            Route::put('/employees/{employee}', [EmployeeController::class, 'update'])->name('employees.update');
+        });
+
+        // Clients catalog (shared; operational writes require concrete branch; anonymize exclusive to general_admin)
+        Route::get('/clients', [ClientController::class, 'index'])
+            ->middleware(['permission:clients.view'])
+            ->name('clients.index');
+        Route::post('/clients/lookup-document', DocumentLookupController::class)
+            ->middleware(['throttle:30,1'])
+            ->name('clients.lookup-document');
+        Route::middleware(['branch.operational'])->group(function (): void {
+            Route::post('/clients', [ClientController::class, 'store'])
+                ->middleware(['permission:clients.create'])
+                ->name('clients.store');
+            Route::put('/clients/{client}', [ClientController::class, 'update'])
+                ->middleware(['permission:clients.update'])
+                ->name('clients.update');
+        });
+        Route::post('/clients/{client}/anonymize', [ClientController::class, 'anonymize'])
+            ->middleware(['permission:clients.anonymize'])
+            ->name('clients.anonymize');
+
+        // Bajaj 3-wheel Mototaxis & Ownership History (shared; operational writes require concrete branch)
+        Route::get('/vehicles', [VehicleController::class, 'index'])
+            ->middleware(['permission:vehicles.view'])
+            ->name('vehicles.index');
+        Route::get('/vehicles/{vehicle}', [VehicleController::class, 'show'])
+            ->middleware(['permission:vehicles.view'])
+            ->name('vehicles.show');
+        Route::middleware(['branch.operational'])->group(function (): void {
+            Route::post('/vehicles', [VehicleController::class, 'store'])
+                ->middleware(['permission:vehicles.create'])
+                ->name('vehicles.store');
+            Route::put('/vehicles/{vehicle}', [VehicleController::class, 'update'])
+                ->middleware(['permission:vehicles.update'])
+                ->name('vehicles.update');
+            Route::post('/vehicles/{vehicle}/transfer-owner', [VehicleController::class, 'transferOwner'])
+                ->middleware(['permission:vehicles.transfer_owner'])
+                ->name('vehicles.transfer-owner');
+        });
 
         Route::prefix('settings')->name('settings.')->group(function (): void {
             Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
