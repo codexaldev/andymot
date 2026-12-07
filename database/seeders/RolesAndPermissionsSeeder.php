@@ -46,6 +46,11 @@ final class RolesAndPermissionsSeeder extends Seeder
         'suppliers.manage',
         'document_series.view',
         'document_series.manage',
+        'inventory.view',
+        'inventory.adjust',
+        'inventory.close_period',
+        'purchases.view',
+        'purchases.create',
     ];
 
     public function run(): void
@@ -90,8 +95,13 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'suppliers.manage',
                 'document_series.view',
                 'document_series.manage',
+                'inventory.view',
+                'inventory.adjust',
+                'inventory.close_period',
+                'purchases.view',
+                'purchases.create',
             ],
-            // Operator intentionally lacks costs.view, employees.manage, and catalog/series write permissions (R-RBAC-03 / CA-04-01).
+            // Operator intentionally lacks costs.view, purchases.*, employees.manage, and catalog/inventory write permissions (R-RBAC-03 / CA-04-01).
             UserRole::Operator->value => [
                 'employees.view',
                 'clients.view',
@@ -103,6 +113,7 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'vehicles.transfer_owner',
                 'products.view',
                 'services.view',
+                'inventory.view',
             ],
             UserRole::Accountant->value => [
                 'branches.switch',
@@ -116,6 +127,8 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'services.view',
                 'suppliers.view',
                 'document_series.view',
+                'inventory.view',
+                'purchases.view',
             ],
         ];
 

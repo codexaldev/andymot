@@ -21,6 +21,7 @@ class DatabaseSeeder extends Seeder
             BootstrapAdminSeeder::class,
             WorkshopDemoSeeder::class,
             CatalogAndSeriesSeeder::class,
+            InventoryAndPurchasesSeeder::class,
         ]);
     }
 }
