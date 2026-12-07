@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Spatie\Activitylog\LogOptions;
+use Spatie\Activitylog\Traits\LogsActivity;
 
 /**
  * @property int $id
@@ -50,7 +52,28 @@ use Illuminate\Support\Carbon;
 class CompanySetting extends Model
 {
     /** @use HasFactory<CompanySettingFactory> */
-    use HasFactory;
+    use HasFactory, LogsActivity;
+
+    public function getActivitylogOptions(): LogOptions
+    {
+        return LogOptions::defaults()
+            ->useLogName('company')
+            ->logOnly([
+                'business_name',
+                'trade_name',
+                'ruc',
+                'tax_regime',
+                'currency_code',
+                'currency_symbol',
+                'primary_color',
+                'address',
+                'phone',
+                'email',
+                'website',
+            ])
+            ->logOnlyDirty()
+            ->dontSubmitEmptyLogs();
+    }
 
     /**
      * @return array<string, string>

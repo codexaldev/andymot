@@ -92,6 +92,21 @@ final class UserSessionService
             ->delete();
     }
 
+    public function revokeAllForUser(User $user): int
+    {
+        if (config('session.driver') !== 'database') {
+            return 0;
+        }
+
+        $connection = config('session.connection');
+        $table = (string) config('session.table', 'sessions');
+
+        return DB::connection(is_string($connection) ? $connection : null)
+            ->table($table)
+            ->where('user_id', $user->id)
+            ->delete();
+    }
+
     private function detectBrowser(string $userAgent): string
     {
         if ($userAgent === '') {

@@ -16,6 +16,8 @@ class DatabaseSeeder extends Seeder
         $this->call([
             CompanySettingSeeder::class,
             TaxRateSeeder::class,
+            RolesAndPermissionsSeeder::class,
+            BranchSeeder::class,
             BootstrapAdminSeeder::class,
         ]);
     }

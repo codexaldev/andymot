@@ -11,11 +11,11 @@ final class CompanySettingPolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->canManageCompanySettings();
+        return $user->is_active && $user->can('company.manage');
     }
 
     public function update(User $user, CompanySetting $companySetting): bool
     {
-        return $user->canManageCompanySettings();
+        return $user->is_active && $user->can('company.manage');
     }
 }

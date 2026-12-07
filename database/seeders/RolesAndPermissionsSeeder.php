@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Database\Seeders;
+
+use App\Enums\UserRole;
+use Illuminate\Database\Seeder;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+
+final class RolesAndPermissionsSeeder extends Seeder
+{
+    /** @var list<string> */
+    public const array PERMISSIONS = [
+        'company.manage',
+        'tax_rates.manage',
+        'branches.manage',
+        'branches.switch',
+        'users.view',
+        'users.create',
+        'users.update',
+        'users.toggle_status',
+        'audit.view',
+        'fiscal.view',
+        'costs.view',
+        'global.operational.view',
+        'global.fiscal.view',
+    ];
+
+    public function run(): void
+    {
+        self::seedRolesAndPermissions();
+    }
+
+    public static function seedRolesAndPermissions(): void
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        foreach (self::PERMISSIONS as $permissionName) {
+            Permission::query()->firstOrCreate([
+                'name' => $permissionName,
+                'guard_name' => 'web',
+            ]);
+        }
+
+        $rolePermissions = [
+            UserRole::GeneralAdmin->value => self::PERMISSIONS,
+            UserRole::BranchManager->value => [
+                'users.view',
+                'users.create',
+                'users.update',
+                'users.toggle_status',
+                'costs.view',
+            ],
+            // Operator intentionally lacks costs.view (R-RBAC-03).
+            UserRole::Operator->value => [],
+            UserRole::Accountant->value => [
+                'branches.switch',
+                'fiscal.view',
+                'costs.view',
+                'global.fiscal.view',
+            ],
+        ];
+
+        foreach ($rolePermissions as $roleName => $permissions) {
+            $role = Role::query()->firstOrCreate([
+                'name' => $roleName,
+                'guard_name' => 'web',
+            ]);
+
+            $role->syncPermissions($permissions);
+        }
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+}

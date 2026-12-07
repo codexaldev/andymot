@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Database\Seeders;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -14,9 +15,16 @@ final class BootstrapAdminSeeder extends Seeder
 {
     public function run(): void
     {
-        $email = Str::lower((string) config('codexal.bootstrap_admin.email', 'admin@codexal.local'));
+        RolesAndPermissionsSeeder::seedRolesAndPermissions();
 
-        if (User::query()->where('email', $email)->exists()) {
+        $email = Str::lower((string) config('codexal.bootstrap_admin.email', 'admin@codexal.local'));
+        $existing = User::query()->where('email', $email)->first();
+
+        if ($existing instanceof User) {
+            if (! $existing->hasRole(UserRole::GeneralAdmin->value)) {
+                $existing->syncRoles([UserRole::GeneralAdmin->value]);
+            }
+
             return;
         }
 
@@ -35,7 +43,8 @@ final class BootstrapAdminSeeder extends Seeder
             $password = 'Codexal#2026!';
         }
 
-        User::query()->create([
+        $admin = User::query()->create([
+            'branch_id' => null,
             'name' => (string) config('codexal.bootstrap_admin.name', 'Administrador General'),
             'email' => $email,
             'email_verified_at' => now(),
@@ -43,7 +52,8 @@ final class BootstrapAdminSeeder extends Seeder
             'is_active' => true,
             'must_change_password' => true,
             'password_changed_at' => null,
-            'is_bootstrap_admin' => true,
         ]);
+
+        $admin->syncRoles([UserRole::GeneralAdmin->value]);
     }
 }

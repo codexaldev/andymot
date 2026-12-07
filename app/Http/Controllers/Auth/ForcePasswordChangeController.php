@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ForcePasswordChangeRequest;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -15,6 +16,10 @@ use Inertia\Response;
 
 final class ForcePasswordChangeController extends Controller
 {
+    public function __construct(
+        private readonly AuditLogger $auditLogger,
+    ) {}
+
     public function edit(Request $request): Response|RedirectResponse
     {
         $user = $request->user();
@@ -38,6 +43,16 @@ final class ForcePasswordChangeController extends Controller
         ])->save();
 
         $request->session()->regenerate();
+
+        $this->auditLogger->log(
+            logName: 'security',
+            event: 'password_changed',
+            description: "Contraseña inicial actualizada obligatoriamente por {$user->email}.",
+            subject: $user,
+            causer: $user,
+            properties: ['forced' => true],
+            branchId: $user->branch_id,
+        );
 
         return redirect()
             ->route('dashboard')

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\RevokeOtherSessionsRequest;
 use App\Models\User;
+use App\Services\AuditLogger;
 use App\Services\UserSessionService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ final class ActiveSessionController extends Controller
 {
     public function __construct(
         private readonly UserSessionService $userSessionService,
+        private readonly AuditLogger $auditLogger,
     ) {}
 
     public function index(Request $request): Response
@@ -62,7 +64,17 @@ final class ActiveSessionController extends Controller
         $password = $request->string('current_password')->toString();
 
         Auth::logoutOtherDevices($password);
-        $this->userSessionService->revokeOtherSessions($user, $request->session()->getId());
+        $revoked = $this->userSessionService->revokeOtherSessions($user, $request->session()->getId());
+
+        $this->auditLogger->log(
+            logName: 'security',
+            event: 'sessions_revoked',
+            description: "Se revocaron otras sesiones activas de {$user->email}.",
+            subject: $user,
+            causer: $user,
+            properties: ['revoked_count' => $revoked],
+            branchId: $user->branch_id,
+        );
 
         return redirect()
             ->route('settings.sessions.index')

@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\UpdatePasswordRequest;
 use App\Models\User;
+use App\Services\AuditLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Inertia;
@@ -14,6 +15,10 @@ use Inertia\Response;
 
 final class PasswordController extends Controller
 {
+    public function __construct(
+        private readonly AuditLogger $auditLogger,
+    ) {}
+
     public function edit(): Response
     {
         return Inertia::render('settings/password');
@@ -31,6 +36,16 @@ final class PasswordController extends Controller
         ])->save();
 
         $request->session()->regenerate();
+
+        $this->auditLogger->log(
+            logName: 'security',
+            event: 'password_changed',
+            description: "Contraseña actualizada por {$user->email}.",
+            subject: $user,
+            causer: $user,
+            properties: ['forced' => false],
+            branchId: $user->branch_id,
+        );
 
         return redirect()
             ->route('settings.password.edit')

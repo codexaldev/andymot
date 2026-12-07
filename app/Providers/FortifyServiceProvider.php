@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Providers;
 
 use App\Actions\Fortify\UpdateUserPassword;
+use App\Models\Branch;
 use App\Models\User;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -27,6 +28,8 @@ final class FortifyServiceProvider extends ServiceProvider
     public function boot(): void
     {
         Fortify::loginView(static fn (): InertiaResponse => Inertia::render('auth/login'));
+        Fortify::twoFactorChallengeView(static fn (): InertiaResponse => Inertia::render('auth/two-factor-challenge'));
+        Fortify::confirmPasswordView(static fn (): InertiaResponse => Inertia::render('auth/confirm-password'));
 
         Fortify::updateUserPasswordsUsing(UpdateUserPassword::class);
 
@@ -48,6 +51,19 @@ final class FortifyServiceProvider extends ServiceProvider
                 ]);
             }
 
+            if ($user->branch_id !== null) {
+                $branchActive = Branch::query()
+                    ->whereKey($user->branch_id)
+                    ->where('is_active', true)
+                    ->exists();
+
+                if (! $branchActive) {
+                    throw ValidationException::withMessages([
+                        Fortify::username() => [__('auth.branch_inactive')],
+                    ]);
+                }
+            }
+
             return $user;
         });
 
@@ -56,6 +72,13 @@ final class FortifyServiceProvider extends ServiceProvider
             $throttleKey = $email.'|'.((string) $request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
+        });
+
+        RateLimiter::for('two-factor', static function (Request $request): Limit {
+            $loginId = $request->session()->get('login.id');
+            $key = is_scalar($loginId) ? (string) $loginId : (string) $request->ip();
+
+            return Limit::perMinute(5)->by($key);
         });
     }
 }

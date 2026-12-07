@@ -11,16 +11,16 @@ final class TaxRatePolicy
 {
     public function viewAny(User $user): bool
     {
-        return $user->canManageCompanySettings();
+        return $user->is_active && $user->can('tax_rates.manage');
     }
 
     public function create(User $user): bool
     {
-        return $user->canManageCompanySettings();
+        return $user->is_active && $user->can('tax_rates.manage');
     }
 
     public function update(User $user, TaxRate $taxRate): bool
     {
-        return $user->canManageCompanySettings();
+        return $user->is_active && $user->can('tax_rates.manage');
     }
 }
