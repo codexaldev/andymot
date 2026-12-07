@@ -151,5 +151,13 @@ return [
         'sunat_code' => 'código SUNAT',
         'is_default' => 'tasa predeterminada',
         'is_active' => 'estado activo',
+        'fiscal_address' => 'dirección fiscal',
+        'ubigeo' => 'UBIGEO',
+        'sunat_establishment_code' => 'código de establecimiento SUNAT',
+        'is_main' => 'sucursal principal',
+        'branch_id' => 'sucursal',
+        'role' => 'rol',
+        'mode' => 'modo de contexto',
+        'recovery_code' => 'código de recuperación',
     ],
 ];

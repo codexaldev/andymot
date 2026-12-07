@@ -15,4 +15,11 @@ return [
         'email' => (string) env('CODEXAL_BOOTSTRAP_ADMIN_EMAIL', 'admin@codexal.local'),
         'password' => env('CODEXAL_BOOTSTRAP_ADMIN_PASSWORD'),
     ],
+
+    'discount_limits' => [
+        'general_admin' => '100.0000',
+        'branch_manager' => '15.0000',
+        'operator' => '5.0000',
+        'accountant' => '0.0000',
+    ],
 ];

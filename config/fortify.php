@@ -17,7 +17,7 @@ return [
 
     'limiters' => [
         'login' => 'login',
-        'two-factor' => null,
+        'two-factor' => 'two-factor',
         'passkeys' => null,
     ],
 
@@ -78,11 +78,15 @@ return [
     | Features
     |--------------------------------------------------------------------------
     |
-    | Public registration is intentionally disabled (R-RBAC-04 / CA-01-02).
-    | Two-factor authentication will be enabled in Phase 02.
+    | Public registration is intentionally disabled (R-RBAC-04).
+    | Two-factor authentication is enabled with confirmation and password check.
     |
     */
     'features' => [
         Features::updatePasswords(),
+        Features::twoFactorAuthentication([
+            'confirm' => true,
+            'confirmPassword' => true,
+        ]),
     ],
 ];
