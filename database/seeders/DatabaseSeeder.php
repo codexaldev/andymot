@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             BranchSeeder::class,
             BootstrapAdminSeeder::class,
             WorkshopDemoSeeder::class,
+            CatalogAndSeriesSeeder::class,
         ]);
     }
 }
