@@ -130,6 +130,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('view-audit-log', static fn (User $user): bool => $user->is_active && $user->can('audit.view'));
         Gate::define('view-fiscal', static fn (User $user): bool => $user->is_active && $user->can('fiscal.view'));
         Gate::define('manage-backups', static fn (User $user): bool => $user->is_active && $user->can('backups.manage'));
+        Gate::define('manage-electronic-invoicing', static fn (User $user): bool => $user->is_active && $user->can('electronic_invoicing.manage'));
     }
 
     protected function configureAuditListeners(): void

@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -31,6 +32,9 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int $id
  * @property int $branch_id
  * @property int|null $service_order_id
+ * @property int|null $related_invoice_id
+ * @property string|null $sunat_note_reason_code
+ * @property string|null $sunat_note_reason_description
  * @property InvoiceOrigin $origin
  * @property int|null $active_service_order_id
  * @property int $document_series_id
@@ -38,7 +42,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property string $series
  * @property int $correlative
  * @property string $full_number
- * @property int $client_id
+ * @property string|null $idempotency_key
+ * @property int|null $client_id
  * @property DocumentType $client_document_type
  * @property string $client_document_number
  * @property string $client_name
@@ -72,10 +77,14 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property CarbonInterface|null $updated_at
  * @property-read Branch $branch
  * @property-read ServiceOrder|null $serviceOrder
+ * @property-read Invoice|null $relatedInvoice
  * @property-read DocumentSeries $documentSeries
- * @property-read Client $client
+ * @property-read Client|null $client
  * @property-read PaymentTerm|null $paymentTerm
  * @property-read User $issuer
+ * @property-read ElectronicDocument|null $electronicDocument
+ * @property-read Collection<int, Invoice> $childNotes
+ * @property-read Collection<int, ElectronicVoidRequest> $voidRequests
  * @property-read Collection<int, InvoiceItem> $items
  * @property-read Collection<int, PaymentAllocation> $allocations
  * @property-read Collection<int, InvoiceReturn> $returns
@@ -83,12 +92,16 @@ use Spatie\Activitylog\Traits\LogsActivity;
 #[Fillable([
     'branch_id',
     'service_order_id',
+    'related_invoice_id',
+    'sunat_note_reason_code',
+    'sunat_note_reason_description',
     'origin',
     'document_series_id',
     'document_type',
     'series',
     'correlative',
     'full_number',
+    'idempotency_key',
     'client_id',
     'client_document_type',
     'client_document_number',
@@ -295,5 +308,37 @@ class Invoice extends BranchScopedModel
     public function returns(): HasMany
     {
         return $this->hasMany(InvoiceReturn::class)->orderByDesc('returned_at')->orderByDesc('id');
+    }
+
+    /**
+     * @return BelongsTo<Invoice, $this>
+     */
+    public function relatedInvoice(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'related_invoice_id');
+    }
+
+    /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function childNotes(): HasMany
+    {
+        return $this->hasMany(self::class, 'related_invoice_id')->orderByDesc('issued_at')->orderByDesc('id');
+    }
+
+    /**
+     * @return HasOne<ElectronicDocument, $this>
+     */
+    public function electronicDocument(): HasOne
+    {
+        return $this->hasOne(ElectronicDocument::class);
+    }
+
+    /**
+     * @return HasMany<ElectronicVoidRequest, $this>
+     */
+    public function voidRequests(): HasMany
+    {
+        return $this->hasMany(ElectronicVoidRequest::class)->orderByDesc('requested_at')->orderByDesc('id');
     }
 }

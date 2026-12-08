@@ -10,11 +10,27 @@ enum DocumentType: string
     case Ruc = 'ruc';
     case Ce = 'ce';
     case Passport = 'passport';
+    case None = 'none';
 
     /**
      * @return list<string>
      */
     public static function values(): array
+    {
+        return [
+            self::Dni->value,
+            self::Ruc->value,
+            self::Ce->value,
+            self::Passport->value,
+        ];
+    }
+
+    /**
+     * All SUNAT Catalog 06 types including generic consumer (`none` -> `0`) for Boletas <= S/ 700.00.
+     *
+     * @return list<string>
+     */
+    public static function sunatValues(): array
     {
         return array_map(
             static fn (self $type): string => $type->value,
@@ -32,6 +48,7 @@ enum DocumentType: string
             self::Ce => '4',
             self::Ruc => '6',
             self::Passport => '7',
+            self::None => '0',
         };
     }
 

@@ -39,6 +39,7 @@ final readonly class ValidDocumentNumber implements ValidationRule
             DocumentType::Ruc => $this->validateRuc($normalized, $fail),
             DocumentType::Ce => $this->validateAlphanumeric($normalized, 8, 12, 'El Carnet de Extranjería debe tener entre 8 y 12 caracteres alfanuméricos.', $fail),
             DocumentType::Passport => $this->validateAlphanumeric($normalized, 6, 15, 'El Pasaporte debe tener entre 6 y 15 caracteres alfanuméricos.', $fail),
+            DocumentType::None => $fail('Selecciona un tipo de documento SUNAT válido (DNI, RUC, CE o Pasaporte).'),
         };
     }
 

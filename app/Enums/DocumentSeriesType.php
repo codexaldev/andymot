@@ -43,6 +43,35 @@ enum DocumentSeriesType: string
         return ! $this->isInternal();
     }
 
+    public function isCreditNote(): bool
+    {
+        return $this === self::CreditNoteFactura || $this === self::CreditNoteBoleta;
+    }
+
+    public function isDebitNote(): bool
+    {
+        return $this === self::DebitNoteFactura || $this === self::DebitNoteBoleta;
+    }
+
+    public function isNote(): bool
+    {
+        return $this->isCreditNote() || $this->isDebitNote();
+    }
+
+    /**
+     * SUNAT Catalog 01 document type code.
+     */
+    public function sunatCode(): ?string
+    {
+        return match ($this) {
+            self::Factura => '01',
+            self::Boleta => '03',
+            self::CreditNoteFactura, self::CreditNoteBoleta => '07',
+            self::DebitNoteFactura, self::DebitNoteBoleta => '08',
+            default => null,
+        };
+    }
+
     /**
      * Factura and notes modifying a Factura are blocked under Peru NRUS regime (R-TAX-01 / CA-04-02).
      */
