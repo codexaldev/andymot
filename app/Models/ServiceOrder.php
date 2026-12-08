@@ -65,6 +65,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property-read Collection<int, ServiceOrderItem> $items
  * @property-read Collection<int, Invoice> $invoices
  * @property-read Invoice|null $activeInvoice
+ * @property-read Collection<int, Payment> $advancePayments
  */
 #[Fillable([
     'branch_id',
@@ -244,5 +245,13 @@ class ServiceOrder extends BranchScopedModel
     public function activeInvoice(): HasOne
     {
         return $this->hasOne(Invoice::class)->where('status', '!=', InvoiceStatus::Cancelled->value);
+    }
+
+    /**
+     * @return HasMany<Payment, $this>
+     */
+    public function advancePayments(): HasMany
+    {
+        return $this->hasMany(Payment::class)->orderBy('paid_at')->orderBy('id');
     }
 }

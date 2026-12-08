@@ -46,6 +46,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property-read Supplier $supplier
  * @property-read User $user
  * @property-read Collection<int, PurchaseItem> $items
+ * @property-read Collection<int, PaymentAllocation> $allocations
+ * @property-read Collection<int, PurchaseReturn> $returns
  */
 #[Fillable([
     'branch_id',
@@ -137,6 +139,22 @@ class Purchase extends BranchScopedModel
     public function items(): HasMany
     {
         return $this->hasMany(PurchaseItem::class);
+    }
+
+    /**
+     * @return HasMany<PaymentAllocation, $this>
+     */
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(PaymentAllocation::class)->orderBy('allocated_at')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<PurchaseReturn, $this>
+     */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(PurchaseReturn::class)->orderByDesc('returned_at')->orderByDesc('id');
     }
 
     public function fullDocumentNumber(): string

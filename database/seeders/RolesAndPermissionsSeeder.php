@@ -60,6 +60,16 @@ final class RolesAndPermissionsSeeder extends Seeder
         'maintenance_kits.view',
         'maintenance_kits.manage',
         'invoices.view',
+        'payment_catalogs.view',
+        'payment_catalogs.manage',
+        'pos.use',
+        'payments.view',
+        'payments.create',
+        'payments.void',
+        'receivables.view',
+        'payables.view',
+        'payables.pay',
+        'returns.create',
     ];
 
     public function run(): void
@@ -118,8 +128,18 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'maintenance_kits.view',
                 'maintenance_kits.manage',
                 'invoices.view',
+                'payment_catalogs.view',
+                'payment_catalogs.manage',
+                'pos.use',
+                'payments.view',
+                'payments.create',
+                'payments.void',
+                'receivables.view',
+                'payables.view',
+                'payables.pay',
+                'returns.create',
             ],
-            // Operator intentionally lacks costs.view, purchases.*, employees.manage, and catalog/inventory write permissions (R-RBAC-03 / CA-04-01).
+            // Operator intentionally lacks costs.view, purchases.*, employees.manage, payments.void, payables.*, returns.create, and catalog/inventory write permissions (R-RBAC-03 / CA-04-01).
             UserRole::Operator->value => [
                 'employees.view',
                 'clients.view',
@@ -139,6 +159,11 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'service_orders.settle',
                 'maintenance_kits.view',
                 'invoices.view',
+                'payment_catalogs.view',
+                'pos.use',
+                'payments.view',
+                'payments.create',
+                'receivables.view',
             ],
             UserRole::Accountant->value => [
                 'branches.switch',
@@ -157,6 +182,10 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'service_orders.view',
                 'maintenance_kits.view',
                 'invoices.view',
+                'payment_catalogs.view',
+                'payments.view',
+                'receivables.view',
+                'payables.view',
             ],
         ];
 

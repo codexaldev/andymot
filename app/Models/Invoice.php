@@ -8,8 +8,10 @@ use App\Enums\CurrencyCode;
 use App\Enums\DocumentSeriesType;
 use App\Enums\DocumentType;
 use App\Enums\InvoiceElectronicStatus;
+use App\Enums\InvoiceOrigin;
 use App\Enums\InvoicePaymentStatus;
 use App\Enums\InvoiceStatus;
+use App\Enums\PaymentCondition;
 use App\Enums\TaxRegime;
 use App\Exceptions\InvoiceException;
 use Carbon\CarbonInterface;
@@ -29,6 +31,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int $id
  * @property int $branch_id
  * @property int|null $service_order_id
+ * @property InvoiceOrigin $origin
  * @property int|null $active_service_order_id
  * @property int $document_series_id
  * @property DocumentSeriesType $document_type
@@ -43,6 +46,9 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property InvoiceStatus $status
  * @property InvoicePaymentStatus $payment_status
  * @property InvoiceElectronicStatus $electronic_status
+ * @property PaymentCondition $payment_condition
+ * @property int|null $payment_term_id
+ * @property CarbonInterface|null $due_date
  * @property TaxRegime $tax_regime_snapshot
  * @property CurrencyCode $currency_code
  * @property string $exchange_rate
@@ -68,12 +74,16 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property-read ServiceOrder|null $serviceOrder
  * @property-read DocumentSeries $documentSeries
  * @property-read Client $client
+ * @property-read PaymentTerm|null $paymentTerm
  * @property-read User $issuer
  * @property-read Collection<int, InvoiceItem> $items
+ * @property-read Collection<int, PaymentAllocation> $allocations
+ * @property-read Collection<int, InvoiceReturn> $returns
  */
 #[Fillable([
     'branch_id',
     'service_order_id',
+    'origin',
     'document_series_id',
     'document_type',
     'series',
@@ -87,6 +97,9 @@ use Spatie\Activitylog\Traits\LogsActivity;
     'status',
     'payment_status',
     'electronic_status',
+    'payment_condition',
+    'payment_term_id',
+    'due_date',
     'tax_regime_snapshot',
     'currency_code',
     'exchange_rate',
@@ -113,17 +126,14 @@ class Invoice extends BranchScopedModel
     use HasFactory, LogsActivity;
 
     /**
-     * Columns that may legitimately transition after issuance (payment allocations, SUNAT status, or formal cancellation).
-     * All commercial/monetary/client snapshot fields remain strictly immutable (R-TAX-04).
+     * Columns that may legitimately transition after issuance (SUNAT electronic status or formal cancellation).
+     * Payment status and balances are strictly derived from payment_allocations without mutating the invoice row (R-TAX-03 / CA-08A-02).
      *
      * @var list<string>
      */
     private const array MUTABLE_AFTER_ISSUANCE = [
         'status',
-        'payment_status',
         'electronic_status',
-        'paid_amount',
-        'balance_due',
         'cancelled_at',
         'cancellation_reason',
         'updated_at',
@@ -177,12 +187,15 @@ class Invoice extends BranchScopedModel
     protected function casts(): array
     {
         return [
+            'origin' => InvoiceOrigin::class,
             'document_type' => DocumentSeriesType::class,
             'correlative' => 'integer',
             'client_document_type' => DocumentType::class,
             'status' => InvoiceStatus::class,
             'payment_status' => InvoicePaymentStatus::class,
             'electronic_status' => InvoiceElectronicStatus::class,
+            'payment_condition' => PaymentCondition::class,
+            'due_date' => 'date',
             'tax_regime_snapshot' => TaxRegime::class,
             'currency_code' => CurrencyCode::class,
             'exchange_rate' => 'decimal:4',
@@ -253,10 +266,34 @@ class Invoice extends BranchScopedModel
     }
 
     /**
+     * @return BelongsTo<PaymentTerm, $this>
+     */
+    public function paymentTerm(): BelongsTo
+    {
+        return $this->belongsTo(PaymentTerm::class);
+    }
+
+    /**
      * @return HasMany<InvoiceItem, $this>
      */
     public function items(): HasMany
     {
         return $this->hasMany(InvoiceItem::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<PaymentAllocation, $this>
+     */
+    public function allocations(): HasMany
+    {
+        return $this->hasMany(PaymentAllocation::class)->orderBy('allocated_at')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<InvoiceReturn, $this>
+     */
+    public function returns(): HasMany
+    {
+        return $this->hasMany(InvoiceReturn::class)->orderByDesc('returned_at')->orderByDesc('id');
     }
 }
