@@ -227,11 +227,11 @@ test('CA-07-02: settling commits Kardex outbound with cost_price_snapshot, issue
         $order->lock_version,
     );
 
-    // Boleta / Factura are gracefully rejected in Phase 07 (reserved for Phase 09)
+    // Unsupported direct settlement document types (e.g. Credit Note without origin) are rejected
     $this->actingAs($managerA)
         ->post("/service-orders/{$order->id}/settle", [
             'lock_version' => $order->lock_version,
-            'document_type' => DocumentSeriesType::Boleta->value,
+            'document_type' => DocumentSeriesType::CreditNoteFactura->value,
         ])
         ->assertSessionHasErrors('document_type');
 

@@ -210,7 +210,7 @@ test('CA-08A-04: POS barcode lookup hides cost_price from operator, blocks sale 
     $this->artisan('inventory:reconcile')->assertSuccessful();
 });
 
-test('POS enforces role discount cap with durable audit log, supports COT01 quotes with zero stock impact, and blocks electronic documents and global writes', function (): void {
+test('POS enforces role discount cap with durable audit log, supports COT01 quotes with zero stock impact, and blocks unsupported note types and global writes', function (): void {
     $branchA = Branch::query()->where('code', 'SUC-01')->firstOrFail();
     $client = Client::query()->where('is_active', true)->firstOrFail();
     $oil = Product::query()->where('sku', 'BAJ-ACE-20W50')->firstOrFail();
@@ -251,10 +251,10 @@ test('POS enforces role discount cap with durable audit log, supports COT01 quot
 
     expect(Activity::query()->where('event', 'pos_discount_rejected')->exists())->toBeTrue();
 
-    // Boleta / Factura blocked until Phase 09
+    // Credit/Debit notes cannot be emitted directly from POS (must reference an accepted electronic invoice)
     $this->actingAs($operator)
         ->post('/pos/sales', [
-            'document_type' => DocumentSeriesType::Boleta->value,
+            'document_type' => DocumentSeriesType::CreditNoteFactura->value,
             'client_id' => $client->id,
             'payment_condition' => PaymentCondition::Cash->value,
             'items' => [
