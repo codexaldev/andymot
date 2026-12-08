@@ -303,6 +303,19 @@
                         <td>TOTAL A PAGAR:</td>
                         <td class="right mono">{{ $currencySymbol }} {{ $invoice->total }}</td>
                     </tr>
+                    <tr>
+                        <td>Abonado:</td>
+                        <td class="right mono">{{ $currencySymbol }} {{ $derivedPaidAmount }}</td>
+                    </tr>
+                    <tr>
+                        <td class="bold">Saldo pendiente:</td>
+                        <td class="right mono bold">{{ $currencySymbol }} {{ $derivedBalanceDue }}</td>
+                    </tr>
+                    @if ($creditDueLabel)
+                        <tr>
+                            <td colspan="2" class="right bold" style="color: #b45309;">{{ $creditDueLabel }}</td>
+                        </tr>
+                    @endif
                 </table>
             </td>
         </tr>

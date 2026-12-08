@@ -14,11 +14,14 @@ use App\Http\Requests\Workshop\StoreVehicleRequest;
 use App\Http\Requests\Workshop\TransitionServiceOrderRequest;
 use App\Http\Requests\Workshop\UpdateServiceOrderInspectionRequest;
 use App\Http\Requests\Workshop\UpdateServiceOrderRequest;
+use App\Models\Bank;
 use App\Models\BranchStock;
 use App\Models\Client;
 use App\Models\Employee;
 use App\Models\Invoice;
 use App\Models\MaintenanceKit;
+use App\Models\Payment;
+use App\Models\PaymentTerm;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\ServiceOrder;
@@ -29,6 +32,8 @@ use App\Models\ServiceOrderStatusLog;
 use App\Models\TaxRate;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\YapeAccount;
+use App\Services\Billing\InvoiceBalanceService;
 use App\Services\CatalogPriceResolver;
 use App\Services\ClientService;
 use App\Services\CompanySettingsService;
@@ -54,6 +59,7 @@ final class ServiceOrderController extends Controller
         private readonly ServiceOrderStateMachine $stateMachine,
         private readonly ServiceOrderPdfService $pdfService,
         private readonly MaintenanceKitService $maintenanceKitService,
+        private readonly InvoiceBalanceService $invoiceBalanceService,
         private readonly CatalogPriceResolver $priceResolver,
         private readonly CompanySettingsService $companySettingsService,
         private readonly DecimalCalculator $calculator,
@@ -367,6 +373,12 @@ final class ServiceOrderController extends Controller
             'activeInvoice' => static function ($query): void {
                 $query->withoutBranchScope();
             },
+            'advancePayments' => static function ($query): void {
+                $query->withoutBranchScope()
+                    ->with(['bank:id,code,short_name', 'yapeAccount:id,provider,alias,phone_number'])
+                    ->orderBy('paid_at')
+                    ->orderBy('id');
+            },
         ]);
 
         $timezone = (string) config('app.timezone', 'America/Lima');
@@ -533,21 +545,88 @@ final class ServiceOrderController extends Controller
         $defaultRate = TaxRate::query()->where('is_default', true)->where('is_active', true)->first();
         $defaultIgvRate = $defaultRate instanceof TaxRate ? $this->calculator->roundTotal($defaultRate->rate) : '18.00';
 
-        $formattedActiveInvoice = $activeInvoice instanceof Invoice ? [
-            'id' => $activeInvoice->id,
-            'full_number' => $activeInvoice->full_number,
-            'document_type' => $activeInvoice->document_type->value,
-            'status' => $activeInvoice->status->value,
-            'payment_status' => $activeInvoice->payment_status->value,
-            'electronic_status' => $activeInvoice->electronic_status->value,
-            'currency_symbol' => $activeInvoice->currency_code->symbol(),
-            'total' => $activeInvoice->total,
-            'balance_due' => $activeInvoice->balance_due,
-            'issued_at' => $activeInvoice->issued_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
-            'show_url' => route('invoices.show', $activeInvoice),
-            'pdf_a4_url' => route('invoices.pdf', ['invoice' => $activeInvoice->id, 'format' => 'a4']),
-            'pdf_80mm_url' => route('invoices.pdf', ['invoice' => $activeInvoice->id, 'format' => '80mm']),
-        ] : null;
+        $formattedActiveInvoice = null;
+        if ($activeInvoice instanceof Invoice) {
+            $activeInvoiceBalance = $this->invoiceBalanceService->summarizeInvoice($activeInvoice);
+            $formattedActiveInvoice = [
+                'id' => $activeInvoice->id,
+                'full_number' => $activeInvoice->full_number,
+                'document_type' => $activeInvoice->document_type->value,
+                'status' => $activeInvoice->status->value,
+                'payment_status' => $activeInvoiceBalance['payment_status']->value,
+                'electronic_status' => $activeInvoice->electronic_status->value,
+                'payment_condition' => $activeInvoice->payment_condition->value,
+                'due_date' => $activeInvoice->due_date?->format('d-m-Y'),
+                'credit_badge' => $activeInvoice->due_date !== null ? 'CRÉDITO AL: '.$activeInvoice->due_date->format('d-m-Y') : null,
+                'currency_symbol' => $activeInvoice->currency_code->symbol(),
+                'total' => $activeInvoice->total,
+                'paid_amount' => $activeInvoiceBalance['paid_amount'],
+                'balance_due' => $activeInvoiceBalance['balance_due'],
+                'issued_at' => $activeInvoice->issued_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+                'show_url' => route('invoices.show', $activeInvoice),
+                'pdf_a4_url' => route('invoices.pdf', ['invoice' => $activeInvoice->id, 'format' => 'a4']),
+                'pdf_80mm_url' => route('invoices.pdf', ['invoice' => $activeInvoice->id, 'format' => '80mm']),
+            ];
+        }
+
+        $advancePaymentSummaries = $this->invoiceBalanceService->summarizePayments($serviceOrder->advancePayments);
+        $formattedAdvances = $serviceOrder->advancePayments->map(static function (Payment $pay) use ($timezone, $advancePaymentSummaries): array {
+            $summary = $advancePaymentSummaries[$pay->id] ?? ['allocated_amount' => '0.00', 'unallocated_amount' => '0.00'];
+
+            return [
+                'id' => $pay->id,
+                'payment_code' => $pay->payment_code,
+                'payment_method' => $pay->payment_method->value,
+                'status' => $pay->status->value,
+                'amount_pen' => $pay->amount_pen,
+                'allocated_amount' => $summary['allocated_amount'],
+                'unallocated_amount' => $summary['unallocated_amount'],
+                'reference_number' => $pay->reference_number ?? '',
+                'paid_at' => $pay->paid_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+            ];
+        })->values()->all();
+
+        $activeAdvancesTotal = $this->calculator->sum(
+            $serviceOrder->advancePayments
+                ->where('status.value', 'active')
+                ->pluck('amount_pen')
+                ->map(static fn (mixed $v): string => is_scalar($v) ? (string) $v : '0.00')
+                ->all(),
+            DecimalCalculator::SCALE_TOTAL,
+        );
+
+        $paymentTerms = PaymentTerm::query()->where('is_active', true)->orderBy('days')
+            ->get(['id', 'code', 'name', 'days', 'is_default'])
+            ->map(static fn (PaymentTerm $t): array => [
+                'id' => $t->id,
+                'code' => $t->code,
+                'name' => $t->name,
+                'days' => $t->days,
+                'is_default' => $t->is_default,
+            ])->values()->all();
+
+        $banks = Bank::query()->where('is_active', true)->orderBy('name')
+            ->get(['id', 'code', 'short_name', 'currency_code'])
+            ->map(static fn (Bank $b): array => [
+                'id' => $b->id,
+                'code' => $b->code,
+                'short_name' => $b->short_name,
+                'currency_code' => $b->currency_code->value,
+            ])->values()->all();
+
+        $yapeAccounts = YapeAccount::query()->where('is_active', true)->orderBy('provider')->orderBy('alias')
+            ->get(['id', 'provider', 'alias', 'phone_number'])
+            ->map(static fn (YapeAccount $a): array => [
+                'id' => $a->id,
+                'provider' => $a->provider->value,
+                'alias' => $a->alias,
+                'phone_number' => $a->phone_number,
+            ])->values()->all();
+
+        $canRecordAdvance = ! $isTerminal
+            && ! $hasActiveInvoice
+            && $isBranchScoped
+            && $actor->can('payments.create');
 
         $inspection = $serviceOrder->inspection;
 
@@ -630,6 +709,8 @@ final class ServiceOrderController extends Controller
                 'items' => $formattedItems,
                 'items_summary' => $itemsSummary,
                 'active_invoice' => $formattedActiveInvoice,
+                'advance_payments' => $formattedAdvances,
+                'active_advances_total' => $activeAdvancesTotal,
             ],
             'allowedTransitions' => $canTransition
                 ? $this->stateMachine->availableTransitionValues($serviceOrder->status, $canCancel)
@@ -638,10 +719,14 @@ final class ServiceOrderController extends Controller
             'maintenanceKits' => $maintenanceKits,
             'catalogProducts' => $catalogProducts,
             'catalogServices' => $catalogServices,
+            'paymentTerms' => $paymentTerms,
+            'banks' => $banks,
+            'yapeAccounts' => $yapeAccounts,
             'canUpdate' => $canUpdate,
             'canTransition' => $canTransition,
             'canCancel' => $canCancel,
             'canSettle' => $canSettle,
+            'canRecordAdvance' => $canRecordAdvance,
             'canViewCosts' => $canViewCosts,
             'maxDiscountPercent' => $this->calculator->roundTotal($actor->maxDiscountPercent()),
             'taxContext' => [

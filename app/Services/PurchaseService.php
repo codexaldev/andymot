@@ -12,6 +12,7 @@ use App\Models\CompanySetting;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
+use App\Models\PurchaseReturn;
 use App\Models\StockMovement;
 use App\Models\TaxRate;
 use App\Models\User;
@@ -278,7 +279,8 @@ final readonly class PurchaseService
     }
 
     /**
-     * Records a supplier return against a posted purchase item at its original PEN unit cost (R-INV-04 Rule 4).
+     * Records a supplier return against a posted purchase item at its original PEN unit cost (R-INV-04 Rule 4)
+     * and persists PurchaseReturn to automatically adjust derived AP balance.
      */
     public function returnPurchaseItem(
         User $actor,
@@ -294,34 +296,90 @@ final readonly class PurchaseService
             abort(403, 'No puedes registrar devoluciones sobre compras de otra sucursal.');
         }
 
-        $item = PurchaseItem::query()
-            ->withoutBranchScope()
-            ->where('purchase_id', $purchase->id)
-            ->where('branch_id', $branchId)
-            ->whereKey($purchaseItemId)
-            ->firstOrFail();
-
-        $normalizedQty = $this->calculator->roundUnit($quantity);
-        if ($this->calculator->isGreaterThan($normalizedQty, $item->quantity)) {
-            throw ValidationException::withMessages([
-                'quantity' => "La cantidad a devolver ({$normalizedQty}) excede la cantidad comprada ({$item->quantity}).",
-            ]);
-        }
-
         $effectiveDate = $returnDate ?? now();
+        $cleanReason = trim($reason);
 
-        return $this->inventoryService->supplierReturnOut(
-            branchId: $branchId,
-            productId: $item->product_id,
-            quantity: $normalizedQty,
-            originalPurchaseCost: $item->unit_cost_pen,
-            actor: $actor,
-            referenceType: Purchase::class,
-            referenceId: $purchase->id,
-            movementDate: $effectiveDate,
-            documentDate: $effectiveDate,
-            notes: "Devolución a proveedor ({$purchase->fullDocumentNumber()}): ".trim($reason),
-        );
+        return DB::transaction(function () use ($actor, $purchase, $branchId, $purchaseItemId, $quantity, $cleanReason, $effectiveDate): StockMovement {
+            $lockedPurchase = Purchase::query()
+                ->withoutBranchScope()
+                ->whereKey($purchase->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $item = PurchaseItem::query()
+                ->withoutBranchScope()
+                ->where('purchase_id', $lockedPurchase->id)
+                ->where('branch_id', $branchId)
+                ->whereKey($purchaseItemId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $normalizedQty = $this->calculator->roundUnit($quantity);
+
+            $rawAlreadyReturned = PurchaseReturn::query()
+                ->withoutBranchScope()
+                ->where('purchase_item_id', $item->id)
+                ->sum('quantity');
+
+            $alreadyReturned = $this->calculator->roundUnit((string) $rawAlreadyReturned);
+            $remainingReturnable = $this->calculator->subtract($item->quantity, $alreadyReturned, DecimalCalculator::SCALE_UNIT);
+
+            if ($this->calculator->isGreaterThan($normalizedQty, $remainingReturnable)) {
+                throw ValidationException::withMessages([
+                    'quantity' => "La cantidad a devolver ({$normalizedQty}) excede la cantidad disponible para devolución ({$remainingReturnable}).",
+                ]);
+            }
+
+            $movement = $this->inventoryService->supplierReturnOut(
+                branchId: $branchId,
+                productId: $item->product_id,
+                quantity: $normalizedQty,
+                originalPurchaseCost: $item->unit_cost_pen,
+                actor: $actor,
+                referenceType: Purchase::class,
+                referenceId: $lockedPurchase->id,
+                movementDate: $effectiveDate,
+                documentDate: $effectiveDate,
+                notes: "Devolución a proveedor ({$lockedPurchase->fullDocumentNumber()}): {$cleanReason}",
+            );
+
+            $lineTotalPen = $lockedPurchase->currency_code === CurrencyCode::Pen
+                ? $this->calculator->roundTotal($item->line_total)
+                : $this->calculator->multiply($item->line_total, $lockedPurchase->exchange_rate, DecimalCalculator::SCALE_TOTAL);
+
+            $rawAlreadyReturnedPen = PurchaseReturn::query()
+                ->withoutBranchScope()
+                ->where('purchase_item_id', $item->id)
+                ->sum('return_total_pen');
+            $alreadyReturnedPen = $this->calculator->roundTotal((string) $rawAlreadyReturnedPen);
+            $remainingReturnablePen = $this->calculator->subtract($lineTotalPen, $alreadyReturnedPen, DecimalCalculator::SCALE_TOTAL);
+
+            if ($this->calculator->compare($normalizedQty, $remainingReturnable) === 0) {
+                $returnTotalPen = $this->calculator->isNegative($remainingReturnablePen) ? '0.00' : $remainingReturnablePen;
+            } else {
+                $unitGrossPen = $this->calculator->divide($lineTotalPen, $item->quantity, DecimalCalculator::SCALE_UNIT);
+                $computedReturnPen = $this->calculator->multiply($normalizedQty, $unitGrossPen, DecimalCalculator::SCALE_TOTAL);
+                $returnTotalPen = $this->calculator->isGreaterThan($computedReturnPen, $remainingReturnablePen)
+                    ? $remainingReturnablePen
+                    : $computedReturnPen;
+            }
+
+            PurchaseReturn::query()->create([
+                'branch_id' => $branchId,
+                'purchase_id' => $lockedPurchase->id,
+                'purchase_item_id' => $item->id,
+                'product_id' => $item->product_id,
+                'stock_movement_id' => $movement->id,
+                'quantity' => $normalizedQty,
+                'unit_cost_pen' => $item->unit_cost_pen,
+                'return_total_pen' => $returnTotalPen,
+                'reason' => $cleanReason,
+                'returned_by' => $actor->id,
+                'returned_at' => $effectiveDate,
+            ]);
+
+            return $movement;
+        });
     }
 
     /**

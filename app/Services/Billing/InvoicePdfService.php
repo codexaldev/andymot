@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Billing;
 
-use App\Enums\DocumentSeriesType;
 use App\Models\Invoice;
 use App\Services\CompanySettingsService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -22,6 +21,7 @@ final readonly class InvoicePdfService
     /** @var array<string, string> */
     private const array DOCUMENT_TYPE_LABELS = [
         'internal_sale_note' => 'NOTA DE VENTA INTERNA',
+        'quote' => 'COTIZACIÓN COMERCIAL',
         'boleta' => 'BOLETA DE VENTA ELECTRÓNICA',
         'factura' => 'FACTURA ELECTRÓNICA',
         'credit_note_factura' => 'NOTA DE CRÉDITO ELECTRÓNICA',
@@ -39,6 +39,7 @@ final readonly class InvoicePdfService
 
     public function __construct(
         private CompanySettingsService $companySettingsService,
+        private InvoiceBalanceService $balanceService,
     ) {}
 
     public function buildA4(Invoice $invoice): DomPdfWrapper
@@ -91,7 +92,8 @@ final readonly class InvoicePdfService
         $timezone = (string) config('app.timezone', 'America/Lima');
 
         $documentTitle = self::DOCUMENT_TYPE_LABELS[$invoice->document_type->value] ?? 'COMPROBANTE';
-        $isInternalNote = $invoice->document_type === DocumentSeriesType::InternalSaleNote;
+        $isInternalNote = $invoice->document_type->isInternal();
+        $balance = $this->balanceService->summarizeInvoice($invoice);
 
         return [
             'company' => $company,
@@ -100,7 +102,10 @@ final readonly class InvoicePdfService
             'documentTitle' => $documentTitle,
             'isInternalNote' => $isInternalNote,
             'discriminatesIgv' => $invoice->tax_regime_snapshot->discriminatesIgv(),
-            'paymentStatusLabel' => self::PAYMENT_STATUS_LABELS[$invoice->payment_status->value],
+            'paymentStatusLabel' => self::PAYMENT_STATUS_LABELS[$balance['payment_status']->value],
+            'derivedPaidAmount' => $balance['paid_amount'],
+            'derivedBalanceDue' => $balance['balance_due'],
+            'creditDueLabel' => $invoice->due_date !== null ? 'CRÉDITO AL: '.$invoice->due_date->format('d-m-Y') : null,
             'issuedAtFormatted' => $invoice->issued_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
             'currencySymbol' => $invoice->currency_code->symbol(),
         ];

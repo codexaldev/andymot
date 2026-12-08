@@ -4,13 +4,25 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Billing;
 
+use App\Enums\DocumentSeriesType;
+use App\Enums\InvoiceStatus;
 use App\Http\Controllers\Controller;
+use App\Models\Bank;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\InvoiceReturn;
+use App\Models\InvoiceReturnItem;
+use App\Models\PaymentAllocation;
 use App\Models\User;
+use App\Models\YapeAccount;
+use App\Services\Billing\InvoiceBalanceService;
 use App\Services\Billing\InvoicePdfService;
+use App\Support\Branch\BranchContext;
+use App\Support\Math\DecimalCalculator;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -18,6 +30,9 @@ final class InvoiceController extends Controller
 {
     public function __construct(
         private readonly InvoicePdfService $pdfService,
+        private readonly InvoiceBalanceService $balanceService,
+        private readonly BranchContext $branchContext,
+        private readonly DecimalCalculator $calculator,
     ) {}
 
     public function index(Request $request): Response
@@ -29,21 +44,46 @@ final class InvoiceController extends Controller
             abort(403, 'No tienes permisos para consultar comprobantes.');
         }
 
+        $origin = is_string($request->query('origin')) ? trim($request->query('origin')) : '';
         $documentType = is_string($request->query('document_type')) ? trim($request->query('document_type')) : '';
         $status = is_string($request->query('status')) ? trim($request->query('status')) : '';
         $paymentStatus = is_string($request->query('payment_status')) ? trim($request->query('payment_status')) : '';
+        $paymentCondition = is_string($request->query('payment_condition')) ? trim($request->query('payment_condition')) : '';
+        $dateFrom = is_string($request->query('date_from')) ? trim($request->query('date_from')) : '';
+        $dateTo = is_string($request->query('date_to')) ? trim($request->query('date_to')) : '';
         $search = is_string($request->query('search')) ? trim($request->query('search')) : '';
 
         $query = Invoice::query()
             ->with([
                 'branch:id,code,name',
+                'paymentTerm:id,name,days',
                 'serviceOrder' => static function ($q): void {
                     $q->withoutBranchScope()->select(['id', 'branch_id', 'order_code', 'vehicle_id'])->with('vehicle:id,plate,brand,model');
                 },
                 'issuer:id,name',
+                'items' => static function ($q): void {
+                    $q->withoutBranchScope()->orderBy('sort_order')->orderBy('id');
+                },
+                'allocations' => static function ($q): void {
+                    $q->withoutBranchScope()
+                        ->with([
+                            'payment' => static function ($pq): void {
+                                $pq->withoutBranchScope()->select(['id', 'branch_id', 'payment_code', 'payment_method', 'status', 'reference_number', 'paid_at']);
+                            },
+                        ])
+                        ->orderBy('allocated_at')
+                        ->orderBy('id');
+                },
+                'returns' => static function ($q): void {
+                    $q->withoutBranchScope()->orderByDesc('returned_at');
+                },
             ])
             ->orderByDesc('issued_at')
             ->orderByDesc('id');
+
+        if ($origin !== '') {
+            $query->where('origin', $origin);
+        }
 
         if ($documentType !== '') {
             $query->where('document_type', $documentType);
@@ -53,8 +93,16 @@ final class InvoiceController extends Controller
             $query->where('status', $status);
         }
 
-        if ($paymentStatus !== '') {
-            $query->where('payment_status', $paymentStatus);
+        if ($paymentCondition !== '') {
+            $query->where('payment_condition', $paymentCondition);
+        }
+
+        if ($dateFrom !== '') {
+            $query->whereDate('issued_at', '>=', $dateFrom);
+        }
+
+        if ($dateTo !== '') {
+            $query->whereDate('issued_at', '<=', $dateTo);
         }
 
         if ($search !== '') {
@@ -71,26 +119,66 @@ final class InvoiceController extends Controller
 
         $timezone = (string) config('app.timezone', 'America/Lima');
         $canViewCosts = $actor->can('viewInternalCosts', Invoice::class);
+        $isBranchScoped = $this->branchContext->isBranchScoped();
 
-        $paginator = $query->paginate(20)->withQueryString()->through(
-            static function (Invoice $invoice) use ($timezone, $canViewCosts): array {
+        if ($paymentStatus !== '') {
+            // Filter strictly by derived payment_status from payment_allocations + invoice_returns (CA-08A-02).
+            $allMatches = $query->limit(300)->get();
+            $summaries = $this->balanceService->summarizeInvoices($allMatches);
+            $filtered = $allMatches->filter(
+                static fn (Invoice $inv): bool => $summaries[$inv->id]['payment_status']->value === $paymentStatus,
+            )->values();
+
+            $perPage = 20;
+            $page = max(1, (int) $request->query('page', 1));
+            $slice = $filtered->slice(($page - 1) * $perPage, $perPage)->values();
+
+            $paginator = new LengthAwarePaginator(
+                items: $slice,
+                total: $filtered->count(),
+                perPage: $perPage,
+                currentPage: $page,
+                options: [
+                    'path' => $request->url(),
+                    'query' => $request->query(),
+                ],
+            );
+        } else {
+            $paginator = $query->paginate(20)->withQueryString();
+            $summaries = $this->balanceService->summarizeInvoices($paginator->items());
+        }
+
+        $paginator->through(
+            static function (Invoice $invoice) use ($timezone, $canViewCosts, $summaries): array {
+                $derived = $summaries[$invoice->id];
+
                 $row = [
                     'id' => $invoice->id,
                     'branch_id' => $invoice->branch_id,
                     'branch_code' => $invoice->branch->code,
                     'branch_name' => $invoice->branch->name,
+                    'origin' => $invoice->origin->value,
                     'full_number' => $invoice->full_number,
+                    'series' => $invoice->series,
                     'document_type' => $invoice->document_type->value,
                     'status' => $invoice->status->value,
-                    'payment_status' => $invoice->payment_status->value,
+                    'payment_status' => $derived['payment_status']->value,
                     'electronic_status' => $invoice->electronic_status->value,
+                    'payment_condition' => $invoice->payment_condition->value,
+                    'payment_term_name' => $invoice->paymentTerm?->name,
+                    'due_date' => $invoice->due_date?->format('d-m-Y'),
+                    'credit_badge' => $invoice->due_date !== null ? 'CRÉDITO AL: '.$invoice->due_date->format('d-m-Y') : null,
+                    'is_overdue' => $derived['is_overdue'],
+                    'days_overdue' => $derived['days_overdue'],
+                    'client_id' => $invoice->client_id,
                     'client_document_type' => $invoice->client_document_type->value,
                     'client_document_number' => $invoice->client_document_number,
                     'client_name' => $invoice->client_name,
                     'currency_symbol' => $invoice->currency_code->symbol(),
                     'total' => $invoice->total,
-                    'paid_amount' => $invoice->paid_amount,
-                    'balance_due' => $invoice->balance_due,
+                    'paid_amount' => $derived['paid_amount'],
+                    'returned_total' => $derived['returned_total'],
+                    'balance_due' => $derived['balance_due'],
                     'service_order_id' => $invoice->service_order_id,
                     'service_order_code' => $invoice->serviceOrder?->order_code,
                     'vehicle_plate' => $invoice->serviceOrder?->vehicle->plate,
@@ -98,6 +186,25 @@ final class InvoiceController extends Controller
                     'issued_at' => $invoice->issued_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
                     'pdf_a4_url' => route('invoices.pdf', ['invoice' => $invoice->id, 'format' => 'a4']),
                     'pdf_80mm_url' => route('invoices.pdf', ['invoice' => $invoice->id, 'format' => '80mm']),
+                    'items_preview' => $invoice->items->map(static fn (InvoiceItem $item): array => [
+                        'id' => $item->id,
+                        'code' => $item->code,
+                        'description' => $item->description,
+                        'quantity' => $item->quantity,
+                        'sunat_unit_code' => $item->sunat_unit_code->value,
+                        'unit_price' => $item->unit_price,
+                        'line_total' => $item->line_total,
+                    ])->values()->all(),
+                    'payments_preview' => $invoice->allocations->map(static fn (PaymentAllocation $alloc): array => [
+                        'id' => $alloc->id,
+                        'payment_code' => $alloc->payment->payment_code,
+                        'payment_method' => $alloc->payment->payment_method->value,
+                        'payment_status' => $alloc->payment->status->value,
+                        'reference_number' => $alloc->payment->reference_number ?? '',
+                        'amount' => $alloc->amount,
+                        'allocated_at' => $alloc->allocated_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+                    ])->values()->all(),
+                    'returns_count' => $invoice->returns->count(),
                 ];
 
                 if ($canViewCosts) {
@@ -111,10 +218,30 @@ final class InvoiceController extends Controller
         return Inertia::render('invoices/index', [
             'invoices' => $paginator,
             'canViewCosts' => $canViewCosts,
+            'canRecordPayment' => $actor->can('payments.create') && $isBranchScoped,
+            'banks' => Bank::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'short_name', 'currency_code'])
+                ->map(static fn (Bank $b): array => [
+                    'id' => $b->id,
+                    'code' => $b->code,
+                    'short_name' => $b->short_name,
+                    'currency_code' => $b->currency_code->value,
+                ])->values()->all(),
+            'yapeAccounts' => YapeAccount::query()->where('is_active', true)->orderBy('provider')->orderBy('alias')
+                ->get(['id', 'provider', 'alias', 'phone_number'])
+                ->map(static fn (YapeAccount $a): array => [
+                    'id' => $a->id,
+                    'provider' => $a->provider->value,
+                    'alias' => $a->alias,
+                    'phone_number' => $a->phone_number,
+                ])->values()->all(),
             'filters' => [
+                'origin' => $origin,
                 'document_type' => $documentType,
                 'status' => $status,
                 'payment_status' => $paymentStatus,
+                'payment_condition' => $paymentCondition,
+                'date_from' => $dateFrom,
+                'date_to' => $dateTo,
                 'search' => $search,
             ],
         ]);
@@ -131,6 +258,7 @@ final class InvoiceController extends Controller
 
         $invoice->load([
             'branch:id,code,name,address,phone',
+            'paymentTerm:id,name,days',
             'issuer:id,name',
             'serviceOrder' => static function ($q): void {
                 $q->withoutBranchScope()->with('vehicle:id,plate,vin,brand,model,color');
@@ -145,28 +273,78 @@ final class InvoiceController extends Controller
                     ->orderBy('sort_order')
                     ->orderBy('id');
             },
+            'allocations' => static function ($q): void {
+                $q->withoutBranchScope()
+                    ->with([
+                        'payment' => static function ($pq): void {
+                            $pq->withoutBranchScope()->with(['bank:id,code,short_name', 'yapeAccount:id,provider,alias,phone_number']);
+                        },
+                    ])
+                    ->orderBy('allocated_at')
+                    ->orderBy('id');
+            },
+            'returns' => static function ($q): void {
+                $q->withoutBranchScope()
+                    ->with([
+                        'returner:id,name',
+                        'refundPayment' => static function ($pq): void {
+                            $pq->withoutBranchScope()->select(['id', 'branch_id', 'payment_code', 'payment_method', 'amount_pen']);
+                        },
+                        'items' => static function ($iq): void {
+                            $iq->withoutBranchScope();
+                        },
+                    ])
+                    ->orderByDesc('returned_at');
+            },
         ]);
 
         $timezone = (string) config('app.timezone', 'America/Lima');
         $canViewCosts = $actor->can('viewInternalCosts', Invoice::class);
+        $isBranchScoped = $this->branchContext->isBranchScoped();
+        $derived = $this->balanceService->summarizeInvoice($invoice);
+
+        // Compute already returned quantity per invoice item for return modal
+        $itemIds = $invoice->items->pluck('id')->all();
+        $returnedQtyRows = $itemIds !== []
+            ? InvoiceReturnItem::query()
+                ->withoutBranchScope()
+                ->whereIn('invoice_item_id', $itemIds)
+                ->select(['invoice_item_id', DB::raw('SUM(quantity) as returned_qty')])
+                ->groupBy('invoice_item_id')
+                ->get()
+            : collect();
+
+        $returnedQtyMap = [];
+        foreach ($returnedQtyRows as $row) {
+            $rawQty = $row->getAttribute('returned_qty');
+            $returnedQtyMap[(int) $row->invoice_item_id] = $this->calculator->roundUnit(is_scalar($rawQty) ? (string) $rawQty : '0');
+        }
 
         $invoiceData = [
             'id' => $invoice->id,
             'branch_id' => $invoice->branch_id,
             'branch_code' => $invoice->branch->code,
             'branch_name' => $invoice->branch->name,
+            'origin' => $invoice->origin->value,
             'full_number' => $invoice->full_number,
             'series' => $invoice->series,
             'correlative' => $invoice->correlative,
             'document_type' => $invoice->document_type->value,
             'status' => $invoice->status->value,
-            'payment_status' => $invoice->payment_status->value,
+            'payment_status' => $derived['payment_status']->value,
             'electronic_status' => $invoice->electronic_status->value,
+            'payment_condition' => $invoice->payment_condition->value,
+            'payment_term_name' => $invoice->paymentTerm?->name,
+            'due_date' => $invoice->due_date?->format('d-m-Y'),
+            'credit_badge' => $invoice->due_date !== null ? 'CRÉDITO AL: '.$invoice->due_date->format('d-m-Y') : null,
+            'is_overdue' => $derived['is_overdue'],
+            'days_overdue' => $derived['days_overdue'],
             'tax_regime_snapshot' => $invoice->tax_regime_snapshot->value,
             'discriminates_igv' => $invoice->tax_regime_snapshot->discriminatesIgv(),
             'currency_code' => $invoice->currency_code->value,
             'currency_symbol' => $invoice->currency_code->symbol(),
             'tax_rate_percent' => $invoice->tax_rate_percent,
+            'client_id' => $invoice->client_id,
             'client_document_type' => $invoice->client_document_type->value,
             'client_document_number' => $invoice->client_document_number,
             'client_name' => $invoice->client_name,
@@ -178,8 +356,11 @@ final class InvoiceController extends Controller
             'subtotal' => $invoice->subtotal,
             'tax_amount' => $invoice->tax_amount,
             'total' => $invoice->total,
-            'paid_amount' => $invoice->paid_amount,
-            'balance_due' => $invoice->balance_due,
+            'paid_amount' => $derived['paid_amount'],
+            'returned_total' => $derived['returned_total'],
+            'credit_applied_total' => $derived['credit_applied_total'],
+            'refunded_total' => $derived['refunded_total'],
+            'balance_due' => $derived['balance_due'],
             'issuer_name' => $invoice->issuer->name,
             'issued_at' => $invoice->issued_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
             'cancelled_at' => $invoice->cancelled_at?->copy()->timezone($timezone)->format('d/m/Y H:i'),
@@ -191,7 +372,13 @@ final class InvoiceController extends Controller
                 'vehicle_plate' => $invoice->serviceOrder->vehicle->plate,
                 'vehicle_label' => trim($invoice->serviceOrder->vehicle->brand.' '.$invoice->serviceOrder->vehicle->model),
             ] : null,
-            'items' => $invoice->items->map(static function (InvoiceItem $item) use ($canViewCosts): array {
+            'items' => $invoice->items->map(function (InvoiceItem $item) use ($canViewCosts, $returnedQtyMap): array {
+                $returnedQty = $returnedQtyMap[$item->id] ?? '0.0000';
+                $returnableQty = $this->calculator->subtract($item->quantity, $returnedQty, DecimalCalculator::SCALE_UNIT);
+                if ($this->calculator->isNegative($returnableQty)) {
+                    $returnableQty = '0.0000';
+                }
+
                 $row = [
                     'id' => $item->id,
                     'item_type' => $item->item_type->value,
@@ -200,6 +387,8 @@ final class InvoiceController extends Controller
                     'sunat_unit_code' => $item->sunat_unit_code->value,
                     'tax_affectation' => $item->tax_affectation->value,
                     'quantity' => $item->quantity,
+                    'returned_quantity' => $returnedQty,
+                    'returnable_quantity' => $returnableQty,
                     'unit_price' => $item->unit_price,
                     'unit_base' => $item->unit_base,
                     'discount_percent' => $item->discount_percent,
@@ -218,6 +407,32 @@ final class InvoiceController extends Controller
 
                 return $row;
             })->values()->all(),
+            'allocations' => $invoice->allocations->map(static fn (PaymentAllocation $alloc): array => [
+                'id' => $alloc->id,
+                'payment_id' => $alloc->payment_id,
+                'payment_code' => $alloc->payment->payment_code,
+                'payment_method' => $alloc->payment->payment_method->value,
+                'payment_status' => $alloc->payment->status->value,
+                'reference_number' => $alloc->payment->reference_number ?? '',
+                'account_label' => $alloc->payment->bank !== null
+                    ? $alloc->payment->bank->short_name
+                    : ($alloc->payment->yapeAccount !== null ? $alloc->payment->yapeAccount->alias : ''),
+                'amount' => $alloc->amount,
+                'allocated_at' => $alloc->allocated_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+                'notes' => $alloc->notes ?? '',
+            ])->values()->all(),
+            'returns' => $invoice->returns->map(static fn (InvoiceReturn $ret): array => [
+                'id' => $ret->id,
+                'return_code' => $ret->return_code,
+                'total_amount' => $ret->total_amount,
+                'credit_applied_amount' => $ret->credit_applied_amount,
+                'refund_amount' => $ret->refund_amount,
+                'refund_payment_code' => $ret->refundPayment?->payment_code,
+                'reason' => $ret->reason,
+                'returner_name' => $ret->returner->name,
+                'returned_at' => $ret->returned_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+                'items_count' => $ret->items->count(),
+            ])->values()->all(),
             'pdf_a4_url' => route('invoices.pdf', ['invoice' => $invoice->id, 'format' => 'a4']),
             'pdf_80mm_url' => route('invoices.pdf', ['invoice' => $invoice->id, 'format' => '80mm']),
         ];
@@ -226,9 +441,39 @@ final class InvoiceController extends Controller
             $invoiceData['internal_cost_total'] = $invoice->internal_cost_total;
         }
 
+        $canCreateReturn = $isBranchScoped
+            && $invoice->document_type === DocumentSeriesType::InternalSaleNote
+            && $invoice->status === InvoiceStatus::Issued
+            && $actor->can('returns.create')
+            && $this->branchContext->branchId() === $invoice->branch_id;
+
+        $canRecordPayment = $isBranchScoped
+            && $invoice->status === InvoiceStatus::Issued
+            && $invoice->document_type !== DocumentSeriesType::Quote
+            && $this->calculator->isPositive($derived['balance_due'])
+            && $actor->can('payments.create')
+            && $this->branchContext->branchId() === $invoice->branch_id;
+
         return Inertia::render('invoices/show', [
             'invoice' => $invoiceData,
             'canViewCosts' => $canViewCosts,
+            'canRecordPayment' => $canRecordPayment,
+            'canCreateReturn' => $canCreateReturn,
+            'banks' => Bank::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'short_name', 'currency_code'])
+                ->map(static fn (Bank $b): array => [
+                    'id' => $b->id,
+                    'code' => $b->code,
+                    'short_name' => $b->short_name,
+                    'currency_code' => $b->currency_code->value,
+                ])->values()->all(),
+            'yapeAccounts' => YapeAccount::query()->where('is_active', true)->orderBy('provider')->orderBy('alias')
+                ->get(['id', 'provider', 'alias', 'phone_number'])
+                ->map(static fn (YapeAccount $a): array => [
+                    'id' => $a->id,
+                    'provider' => $a->provider->value,
+                    'alias' => $a->alias,
+                    'phone_number' => $a->phone_number,
+                ])->values()->all(),
         ]);
     }
 

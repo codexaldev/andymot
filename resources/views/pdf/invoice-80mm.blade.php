@@ -138,7 +138,12 @@
         @endif
         <tr>
             <td class="bold">Pago:</td>
-            <td>{{ $paymentStatusLabel }}</td>
+            <td>
+                {{ $paymentStatusLabel }}
+                @if ($creditDueLabel)
+                    <br><span class="bold">{{ $creditDueLabel }}</span>
+                @endif
+            </td>
         </tr>
     </table>
 

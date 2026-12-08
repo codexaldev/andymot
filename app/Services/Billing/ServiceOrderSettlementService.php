@@ -7,8 +7,10 @@ namespace App\Services\Billing;
 use App\Enums\CurrencyCode;
 use App\Enums\DocumentSeriesType;
 use App\Enums\InvoiceElectronicStatus;
+use App\Enums\InvoiceOrigin;
 use App\Enums\InvoicePaymentStatus;
 use App\Enums\InvoiceStatus;
+use App\Enums\PaymentCondition;
 use App\Enums\ServiceOrderItemApprovalStatus;
 use App\Enums\ServiceOrderItemType;
 use App\Enums\ServiceOrderPayerType;
@@ -20,6 +22,7 @@ use App\Exceptions\InvoiceException;
 use App\Exceptions\ServiceOrderConflictException;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\PaymentTerm;
 use App\Models\ServiceOrder;
 use App\Models\ServiceOrderItem;
 use App\Models\ServiceOrderStatusLog;
@@ -30,6 +33,7 @@ use App\Services\CompanySettingsService;
 use App\Services\DocumentNumberGenerator;
 use App\Services\InventoryService;
 use App\Support\Math\DecimalCalculator;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -50,6 +54,7 @@ final readonly class ServiceOrderSettlementService
         private InventoryService $inventoryService,
         private DocumentNumberGenerator $documentNumberGenerator,
         private CompanySettingsService $companySettingsService,
+        private PaymentService $paymentService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
     ) {}
@@ -60,6 +65,9 @@ final readonly class ServiceOrderSettlementService
         DocumentSeriesType $documentType,
         int $expectedLockVersion,
         ?string $notes = null,
+        PaymentCondition $paymentCondition = PaymentCondition::Cash,
+        ?int $paymentTermId = null,
+        ?string $dueDate = null,
     ): Invoice {
         if ($documentType !== DocumentSeriesType::InternalSaleNote) {
             throw ValidationException::withMessages([
@@ -71,6 +79,7 @@ final readonly class ServiceOrderSettlementService
         $discriminatesIgv = $company->tax_regime->discriminatesIgv();
         $defaultIgvRate = $this->resolveDefaultIgvRate();
         $now = now();
+        $resolvedDueDate = $this->resolveDueDate($paymentCondition, $paymentTermId, $dueDate);
 
         return DB::transaction(function () use (
             $actor,
@@ -78,6 +87,9 @@ final readonly class ServiceOrderSettlementService
             $documentType,
             $expectedLockVersion,
             $notes,
+            $paymentCondition,
+            $paymentTermId,
+            $resolvedDueDate,
             $company,
             $discriminatesIgv,
             $defaultIgvRate,
@@ -300,6 +312,7 @@ final readonly class ServiceOrderSettlementService
             $invoice = Invoice::query()->create([
                 'branch_id' => $locked->branch_id,
                 'service_order_id' => $locked->id,
+                'origin' => InvoiceOrigin::Workshop,
                 'document_series_id' => $generated->documentSeriesId,
                 'document_type' => $documentType,
                 'series' => $generated->series,
@@ -313,6 +326,9 @@ final readonly class ServiceOrderSettlementService
                 'status' => InvoiceStatus::Issued,
                 'payment_status' => $paymentStatus,
                 'electronic_status' => InvoiceElectronicStatus::NotApplicable,
+                'payment_condition' => $paymentCondition,
+                'payment_term_id' => $paymentTermId,
+                'due_date' => $resolvedDueDate,
                 'tax_regime_snapshot' => $company->tax_regime,
                 'currency_code' => CurrencyCode::Pen,
                 'exchange_rate' => '1.0000',
@@ -338,6 +354,9 @@ final readonly class ServiceOrderSettlementService
                     'invoice_id' => $invoice->id,
                 ]);
             }
+
+            // Auto-allocate any active service-order advances to this invoice without mutating the invoice row (CA-08A-01 / CA-08A-02).
+            $autoAllocations = $this->paymentService->autoAllocateOrderAdvances($actor, $locked, $invoice);
 
             // Advance service order status to Delivered logging every immutable transition step.
             $previousStatus = $locked->status;
@@ -384,12 +403,40 @@ final readonly class ServiceOrderSettlementService
                     'total' => $invoice->total,
                     'payment_status' => $invoice->payment_status->value,
                     'electronic_status' => $invoice->electronic_status->value,
+                    'payment_condition' => $paymentCondition->value,
+                    'auto_allocated_advances_count' => count($autoAllocations),
                 ],
                 branchId: $locked->branch_id,
             );
 
-            return $invoice->load(['branch', 'client', 'serviceOrder.vehicle', 'items']);
+            return $invoice->load(['branch', 'client', 'serviceOrder.vehicle', 'items', 'allocations.payment']);
         });
+    }
+
+    private function resolveDueDate(
+        PaymentCondition $condition,
+        ?int $paymentTermId,
+        ?string $explicitDueDate,
+    ): ?string {
+        if ($condition !== PaymentCondition::Credit) {
+            return null;
+        }
+
+        if ($explicitDueDate !== null && trim($explicitDueDate) !== '') {
+            return CarbonImmutable::parse($explicitDueDate)->toDateString();
+        }
+
+        $days = 15;
+        if ($paymentTermId !== null) {
+            $term = PaymentTerm::query()->find($paymentTermId);
+            if ($term instanceof PaymentTerm && $term->days > 0) {
+                $days = $term->days;
+            }
+        }
+
+        return CarbonImmutable::now((string) config('app.timezone', 'America/Lima'))
+            ->addDays($days)
+            ->toDateString();
     }
 
     private function resolveDefaultIgvRate(): string

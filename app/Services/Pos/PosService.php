@@ -1,0 +1,544 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Pos;
+
+use App\Enums\CurrencyCode;
+use App\Enums\DocumentSeriesType;
+use App\Enums\InvoiceElectronicStatus;
+use App\Enums\InvoiceOrigin;
+use App\Enums\InvoicePaymentStatus;
+use App\Enums\InvoiceStatus;
+use App\Enums\PaymentCondition;
+use App\Enums\ServiceOrderItemType;
+use App\Enums\TaxAffectation;
+use App\Exceptions\InventoryException;
+use App\Exceptions\InvoiceException;
+use App\Models\BranchStock;
+use App\Models\Client;
+use App\Models\Invoice;
+use App\Models\InvoiceItem;
+use App\Models\PaymentTerm;
+use App\Models\Product;
+use App\Models\TaxRate;
+use App\Models\User;
+use App\Services\AuditLogger;
+use App\Services\Billing\PaymentService;
+use App\Services\CatalogPriceResolver;
+use App\Services\CompanySettingsService;
+use App\Services\DocumentNumberGenerator;
+use App\Services\InventoryService;
+use App\Support\Branch\BranchContext;
+use App\Support\Math\DecimalCalculator;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Counter Point of Sale (POS) engine with barcode lookup, strict server-side pricing,
+ * role discount caps, available_stock enforcement, atomic Kardex outbound, and immediate payment allocation (CA-08A-04).
+ */
+final readonly class PosService
+{
+    public function __construct(
+        private BranchContext $branchContext,
+        private CatalogPriceResolver $priceResolver,
+        private InventoryService $inventoryService,
+        private DocumentNumberGenerator $documentNumberGenerator,
+        private CompanySettingsService $companySettingsService,
+        private PaymentService $paymentService,
+        private DecimalCalculator $calculator,
+        private AuditLogger $auditLogger,
+    ) {}
+
+    /**
+     * Fast barcode/SKU/name lookup returning branch effective price and live available_stock (never exposing cost_price).
+     *
+     * @return list<array{
+     *     id: int,
+     *     sku: string,
+     *     barcode: ?string,
+     *     name: string,
+     *     sunat_unit_code: string,
+     *     tax_affectation: string,
+     *     is_fractional: bool,
+     *     effective_price: string,
+     *     available_stock: string,
+     *     physical_stock: string,
+     *     exact_barcode_match: bool
+     * }>
+     */
+    public function lookupProductsForBranch(int $branchId, string $search, int $limit = 15): array
+    {
+        $clean = trim($search);
+
+        $query = Product::query()
+            ->where('is_active', true)
+            ->with([
+                'branchPrices' => static function ($q) use ($branchId): void {
+                    $q->withoutBranchScope()->where('branch_id', $branchId);
+                },
+            ]);
+
+        if ($clean !== '') {
+            $term = '%'.$clean.'%';
+            $query->where(static function ($q) use ($clean, $term): void {
+                $q->where('barcode', $clean)
+                    ->orWhere('sku', $clean)
+                    ->orWhere('barcode', 'like', $term)
+                    ->orWhere('sku', 'like', $term)
+                    ->orWhere('bajaj_oem_code', 'like', $term)
+                    ->orWhere('name', 'like', $term);
+            });
+            $query->orderByRaw('CASE WHEN barcode = ? OR sku = ? THEN 0 ELSE 1 END', [$clean, $clean]);
+        }
+
+        $products = $query->orderBy('name')->limit(max(1, min(30, $limit)))->get();
+        $productIds = $products->pluck('id')->all();
+
+        $stocks = BranchStock::query()
+            ->withoutBranchScope()
+            ->where('branch_id', $branchId)
+            ->whereIn('product_id', $productIds)
+            ->get(['product_id', 'physical_stock', 'available_stock'])
+            ->keyBy('product_id');
+
+        return array_values(
+            $products->map(function (Product $product) use ($branchId, $stocks, $clean): array {
+                $stock = $stocks->get($product->id);
+                $isExact = $clean !== '' && ($product->barcode === $clean || strcasecmp($product->sku, $clean) === 0);
+
+                return [
+                    'id' => $product->id,
+                    'sku' => $product->sku,
+                    'barcode' => $product->barcode,
+                    'name' => $product->name,
+                    'sunat_unit_code' => $product->sunat_unit_code->value,
+                    'tax_affectation' => $product->tax_affectation->value,
+                    'is_fractional' => $product->is_fractional,
+                    'effective_price' => $this->priceResolver->resolveProductPrice($product, $branchId)['effective_price'],
+                    'available_stock' => $stock instanceof BranchStock ? $stock->available_stock : '0.0000',
+                    'physical_stock' => $stock instanceof BranchStock ? $stock->physical_stock : '0.0000',
+                    'exact_barcode_match' => $isExact,
+                ];
+            })->all(),
+        );
+    }
+
+    /**
+     * Executes an atomic POS Internal Sale Note (NV01-...) or POS Quote (COT01-...).
+     * Strictly ignores any client-provided prices or totals (CA-08A-04 / R-QUAL-01).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function createSaleOrQuote(User $actor, array $data, ?int $explicitBranchId = null): Invoice
+    {
+        $branchId = $explicitBranchId ?? $this->branchContext->requireBranchId();
+        $documentType = DocumentSeriesType::from((string) ($data['document_type'] ?? DocumentSeriesType::InternalSaleNote->value));
+
+        if (! in_array($documentType, [DocumentSeriesType::InternalSaleNote, DocumentSeriesType::Quote], true)) {
+            throw ValidationException::withMessages([
+                'document_type' => InvoiceException::unsupportedSettlementDocumentType($documentType->value)->getMessage(),
+            ]);
+        }
+
+        $isQuote = $documentType === DocumentSeriesType::Quote;
+
+        $rawItems = is_array($data['items'] ?? null) ? array_values($data['items']) : [];
+        if ($rawItems === []) {
+            throw ValidationException::withMessages([
+                'items' => 'Debes agregar al menos un repuesto al carrito POS.',
+            ]);
+        }
+
+        // Validate role discount cap outside transaction so rejected attempts are durably audited (R-RBAC-01).
+        $maxDiscount = $actor->maxDiscountPercent();
+        $normalizedLines = [];
+        foreach ($rawItems as $idx => $rawLine) {
+            if (! is_array($rawLine)) {
+                continue;
+            }
+
+            $productId = isset($rawLine['product_id']) && is_numeric($rawLine['product_id']) ? (int) $rawLine['product_id'] : 0;
+            $qty = $this->calculator->roundUnit((string) ($rawLine['quantity'] ?? '0'));
+            $discountPct = $this->calculator->roundUnit((string) ($rawLine['discount_percent'] ?? '0'));
+
+            if ($productId <= 0) {
+                throw ValidationException::withMessages([
+                    "items.{$idx}.product_id" => 'Debes seleccionar un repuesto válido.',
+                ]);
+            }
+
+            if (! $this->calculator->isPositive($qty)) {
+                throw ValidationException::withMessages([
+                    "items.{$idx}.quantity" => 'La cantidad debe ser mayor a cero.',
+                ]);
+            }
+
+            if ($this->calculator->isNegative($discountPct) || $this->calculator->isGreaterThan($discountPct, '100.0000')) {
+                throw ValidationException::withMessages([
+                    "items.{$idx}.discount_percent" => 'El descuento debe estar entre 0% y 100%.',
+                ]);
+            }
+
+            if ($this->calculator->isGreaterThan($discountPct, $maxDiscount)) {
+                $this->auditLogger->log(
+                    logName: 'pos',
+                    event: 'pos_discount_rejected',
+                    description: "Descuento POS del {$discountPct}% rechazado para {$actor->email} (tope {$maxDiscount}%).",
+                    causer: $actor,
+                    properties: [
+                        'product_id' => $productId,
+                        'requested_discount_percent' => $discountPct,
+                        'max_allowed_discount_percent' => $maxDiscount,
+                        'role' => $actor->primaryRole()?->value,
+                    ],
+                    branchId: $branchId,
+                );
+
+                throw ValidationException::withMessages([
+                    "items.{$idx}.discount_percent" => sprintf(
+                        'El descuento solicitado (%s%%) supera el tope máximo permitido para tu rol (%s%%).',
+                        $this->calculator->roundTotal($discountPct),
+                        $this->calculator->roundTotal($maxDiscount),
+                    ),
+                ]);
+            }
+
+            $normalizedLines[] = [
+                'product_id' => $productId,
+                'quantity' => $qty,
+                'discount_percent' => $discountPct,
+            ];
+        }
+
+        if ($normalizedLines === []) {
+            throw ValidationException::withMessages([
+                'items' => 'Debes agregar al menos un repuesto válido al carrito POS.',
+            ]);
+        }
+
+        // Deterministic sort by product_id to prevent row-lock deadlocks across concurrent POS checkouts.
+        usort($normalizedLines, static fn (array $a, array $b): int => $a['product_id'] <=> $b['product_id']);
+
+        $clientId = isset($data['client_id']) && is_numeric($data['client_id']) ? (int) $data['client_id'] : 0;
+        $client = Client::query()->where('is_active', true)->find($clientId);
+        if (! $client instanceof Client) {
+            throw ValidationException::withMessages([
+                'client_id' => 'Debes seleccionar un cliente activo para emitir el comprobante POS.',
+            ]);
+        }
+
+        $paymentCondition = PaymentCondition::from((string) ($data['payment_condition'] ?? PaymentCondition::Cash->value));
+        $paymentTermId = isset($data['payment_term_id']) && is_numeric($data['payment_term_id']) && (int) $data['payment_term_id'] > 0
+            ? (int) $data['payment_term_id']
+            : null;
+        $dueDate = $this->resolveDueDate($paymentCondition, $paymentTermId, $data['due_date'] ?? null);
+
+        $company = $this->companySettingsService->getSetting();
+        $discriminatesIgv = $company->tax_regime->discriminatesIgv();
+        $defaultIgvRate = $this->resolveDefaultIgvRate();
+        $now = now();
+
+        $immediatePayments = (! $isQuote && is_array($data['payments'] ?? null))
+            ? array_values($data['payments'])
+            : [];
+
+        return DB::transaction(function () use (
+            $actor,
+            $branchId,
+            $documentType,
+            $isQuote,
+            $normalizedLines,
+            $client,
+            $paymentCondition,
+            $paymentTermId,
+            $dueDate,
+            $company,
+            $discriminatesIgv,
+            $defaultIgvRate,
+            $now,
+            $immediatePayments,
+            $data,
+        ): Invoice {
+            $generated = $this->documentNumberGenerator->next(
+                branchId: $branchId,
+                documentType: $documentType,
+                actor: $actor,
+                context: [
+                    'origin' => InvoiceOrigin::Pos->value,
+                    'client_id' => $client->id,
+                ],
+            );
+
+            $invoiceItemPayloads = [];
+            $taxableParts = [];
+            $exemptParts = [];
+            $unaffectedParts = [];
+            $discountParts = [];
+            $subtotalParts = [];
+            $taxParts = [];
+            $totalParts = [];
+            $internalCostParts = [];
+
+            foreach ($normalizedLines as $index => $line) {
+                $product = Product::query()
+                    ->where('is_active', true)
+                    ->with([
+                        'branchPrices' => static function ($q) use ($branchId): void {
+                            $q->withoutBranchScope()->where('branch_id', $branchId);
+                        },
+                    ])
+                    ->find($line['product_id']);
+
+                if (! $product instanceof Product) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.product_id" => 'Uno de los repuestos seleccionados no existe o está inactivo.',
+                    ]);
+                }
+
+                if (! $product->is_fractional && $this->calculator->compare($line['quantity'], $this->calculator->round($line['quantity'], 0)) !== 0) {
+                    throw ValidationException::withMessages([
+                        "items.{$index}.quantity" => "El repuesto {$product->sku} no admite cantidades fraccionables.",
+                    ]);
+                }
+
+                // Authoritative server-side price lookup (strictly ignores client payload prices — CA-08A-04).
+                $unitPrice = $this->priceResolver->resolveProductPrice($product, $branchId)['effective_price'];
+                $gross = $this->calculator->multiply($line['quantity'], $unitPrice, DecimalCalculator::SCALE_TOTAL);
+                $discountAmount = $this->calculator->percentage($gross, $line['discount_percent'], DecimalCalculator::SCALE_TOTAL);
+                $lineTotal = $this->calculator->subtract($gross, $discountAmount, DecimalCalculator::SCALE_TOTAL);
+                $effectiveUnitPrice = $this->calculator->divide($lineTotal, $line['quantity'], DecimalCalculator::SCALE_UNIT);
+
+                $costSnapshot = null;
+                $internalCost = '0.0000';
+
+                if (! $isQuote) {
+                    try {
+                        $movement = $this->inventoryService->directOut(
+                            branchId: $branchId,
+                            productId: $product->id,
+                            quantity: $line['quantity'],
+                            actor: $actor,
+                            referenceType: 'pos_invoice',
+                            referenceId: null,
+                            movementDate: $now,
+                            documentDate: $now,
+                            notes: "Venta POS {$generated->formattedNumber} ({$product->sku}).",
+                        );
+                    } catch (InventoryException $exception) {
+                        throw ValidationException::withMessages([
+                            "items.{$index}.quantity" => $exception->getMessage(),
+                        ]);
+                    }
+
+                    $costSnapshot = $movement->unit_cost;
+                    $internalCost = $movement->total_cost;
+                }
+
+                if (
+                    $discriminatesIgv
+                    && $product->tax_affectation === TaxAffectation::Taxed
+                    && $this->calculator->isPositive($lineTotal)
+                ) {
+                    $split = $this->calculator->extractTaxFromGross($lineTotal, $defaultIgvRate);
+                    $unitBase = $this->calculator->unitBaseFromGross($effectiveUnitPrice, $defaultIgvRate);
+                    $taxableParts[] = $split['base'];
+                } else {
+                    $split = [
+                        'base' => $lineTotal,
+                        'tax' => '0.00',
+                        'total' => $lineTotal,
+                    ];
+                    $unitBase = $this->calculator->roundTaxBase($effectiveUnitPrice);
+
+                    if ($product->tax_affectation === TaxAffectation::Exempt) {
+                        $exemptParts[] = $lineTotal;
+                    } else {
+                        $unaffectedParts[] = $lineTotal;
+                    }
+                }
+
+                $discountParts[] = $discountAmount;
+                $subtotalParts[] = $split['base'];
+                $taxParts[] = $split['tax'];
+                $totalParts[] = $split['total'];
+                $internalCostParts[] = $this->calculator->roundTotal($internalCost);
+
+                $invoiceItemPayloads[] = [
+                    'branch_id' => $branchId,
+                    'service_order_item_id' => null,
+                    'item_type' => ServiceOrderItemType::PartStock,
+                    'product_id' => $product->id,
+                    'service_id' => null,
+                    'employee_id' => null,
+                    'code' => $product->sku,
+                    'description' => $product->name,
+                    'sunat_unit_code' => $product->sunat_unit_code,
+                    'tax_affectation' => $product->tax_affectation,
+                    'quantity' => $line['quantity'],
+                    'unit_price' => $effectiveUnitPrice,
+                    'unit_base' => $unitBase,
+                    'discount_percent' => $line['discount_percent'],
+                    'discount_amount' => $discountAmount,
+                    'line_subtotal' => $split['base'],
+                    'line_tax' => $split['tax'],
+                    'line_total' => $split['total'],
+                    'cost_price_snapshot' => $costSnapshot,
+                    'internal_cost' => $internalCost,
+                    'is_warranty_covered' => false,
+                    'sort_order' => $index + 1,
+                ];
+            }
+
+            $subtotal = $this->calculator->sum($subtotalParts, DecimalCalculator::SCALE_TOTAL);
+            $taxAmount = $this->calculator->sum($taxParts, DecimalCalculator::SCALE_TOTAL);
+            $total = $this->calculator->sum($totalParts, DecimalCalculator::SCALE_TOTAL);
+            $internalCostTotal = $this->calculator->sum($internalCostParts, DecimalCalculator::SCALE_TOTAL);
+
+            $invoice = Invoice::query()->create([
+                'branch_id' => $branchId,
+                'service_order_id' => null,
+                'origin' => InvoiceOrigin::Pos,
+                'document_series_id' => $generated->documentSeriesId,
+                'document_type' => $documentType,
+                'series' => $generated->series,
+                'correlative' => $generated->correlative,
+                'full_number' => $generated->formattedNumber,
+                'client_id' => $client->id,
+                'client_document_type' => $client->document_type,
+                'client_document_number' => $client->document_number,
+                'client_name' => $client->full_name,
+                'client_address' => $client->address,
+                'status' => $isQuote ? InvoiceStatus::Draft : InvoiceStatus::Issued,
+                'payment_status' => $this->calculator->isZero($total) ? InvoicePaymentStatus::Paid : InvoicePaymentStatus::Unpaid,
+                'electronic_status' => InvoiceElectronicStatus::NotApplicable,
+                'payment_condition' => $paymentCondition,
+                'payment_term_id' => $paymentTermId,
+                'due_date' => $dueDate,
+                'tax_regime_snapshot' => $company->tax_regime,
+                'currency_code' => CurrencyCode::Pen,
+                'exchange_rate' => '1.0000',
+                'tax_rate_percent' => $discriminatesIgv ? $defaultIgvRate : '0.0000',
+                'taxable_amount' => $this->calculator->sum($taxableParts, DecimalCalculator::SCALE_TOTAL),
+                'exempt_amount' => $this->calculator->sum($exemptParts, DecimalCalculator::SCALE_TOTAL),
+                'unaffected_amount' => $this->calculator->sum($unaffectedParts, DecimalCalculator::SCALE_TOTAL),
+                'discount_total' => $this->calculator->sum($discountParts, DecimalCalculator::SCALE_TOTAL),
+                'subtotal' => $subtotal,
+                'tax_amount' => $taxAmount,
+                'total' => $total,
+                'internal_cost_total' => $internalCostTotal,
+                'paid_amount' => '0.00',
+                'balance_due' => $isQuote ? '0.00' : $total,
+                'issued_by' => $actor->id,
+                'issued_at' => $now,
+                'notes' => isset($data['notes']) && is_string($data['notes']) && trim($data['notes']) !== ''
+                    ? trim($data['notes'])
+                    : ($isQuote ? 'Cotización rápida emitida desde POS.' : 'Venta rápida de mostrador POS.'),
+            ]);
+
+            foreach ($invoiceItemPayloads as $payload) {
+                InvoiceItem::query()->create([
+                    ...$payload,
+                    'invoice_id' => $invoice->id,
+                ]);
+            }
+
+            // Record any immediate payments & allocations inside the same transaction (without mutating invoice).
+            foreach ($immediatePayments as $paymentRow) {
+                if (! is_array($paymentRow)) {
+                    continue;
+                }
+
+                $amount = $this->calculator->roundTotal((string) ($paymentRow['amount'] ?? '0'));
+                if (! $this->calculator->isPositive($amount)) {
+                    continue;
+                }
+
+                $this->paymentService->recordCustomerPayment(
+                    actor: $actor,
+                    data: [
+                        'client_id' => $client->id,
+                        'payment_method' => $paymentRow['payment_method'] ?? 'cash',
+                        'bank_id' => $paymentRow['bank_id'] ?? null,
+                        'yape_account_id' => $paymentRow['yape_account_id'] ?? null,
+                        'currency_code' => $paymentRow['currency_code'] ?? CurrencyCode::Pen->value,
+                        'exchange_rate' => $paymentRow['exchange_rate'] ?? '1.0000',
+                        'amount' => $amount,
+                        'reference_number' => $paymentRow['reference_number'] ?? null,
+                        'paid_at' => $now->toDateTimeString(),
+                        'notes' => "Cobro inmediato POS {$invoice->full_number}",
+                        'allocations' => [
+                            [
+                                'invoice_id' => $invoice->id,
+                                'amount' => $amount,
+                            ],
+                        ],
+                    ],
+                    explicitBranchId: $branchId,
+                );
+            }
+
+            $this->auditLogger->log(
+                logName: 'pos',
+                event: $isQuote ? 'pos_quote_created' : 'pos_sale_created',
+                description: $isQuote
+                    ? "Cotización POS {$invoice->full_number} registrada por S/ {$invoice->total}."
+                    : "Venta POS {$invoice->full_number} emitida por S/ {$invoice->total} con salida de Kardex.",
+                subject: $invoice,
+                causer: $actor,
+                properties: [
+                    'full_number' => $invoice->full_number,
+                    'document_type' => $invoice->document_type->value,
+                    'payment_condition' => $paymentCondition->value,
+                    'total' => $invoice->total,
+                    'items_count' => count($invoiceItemPayloads),
+                ],
+                branchId: $branchId,
+            );
+
+            return $invoice->load(['branch', 'client', 'items', 'allocations.payment']);
+        });
+    }
+
+    private function resolveDueDate(
+        PaymentCondition $condition,
+        ?int $paymentTermId,
+        mixed $explicitDueDate,
+    ): ?string {
+        if ($condition !== PaymentCondition::Credit) {
+            return null;
+        }
+
+        if (is_string($explicitDueDate) && trim($explicitDueDate) !== '') {
+            return CarbonImmutable::parse($explicitDueDate)->toDateString();
+        }
+
+        $days = 15;
+        if ($paymentTermId !== null) {
+            $term = PaymentTerm::query()->find($paymentTermId);
+            if ($term instanceof PaymentTerm && $term->days > 0) {
+                $days = $term->days;
+            }
+        }
+
+        return CarbonImmutable::now((string) config('app.timezone', 'America/Lima'))
+            ->addDays($days)
+            ->toDateString();
+    }
+
+    private function resolveDefaultIgvRate(): string
+    {
+        $rate = TaxRate::query()
+            ->where('is_default', true)
+            ->where('is_active', true)
+            ->first();
+
+        if ($rate instanceof TaxRate) {
+            return $this->calculator->roundUnit($rate->rate);
+        }
+
+        return '18.0000';
+    }
+}

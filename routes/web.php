@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\Billing\InvoiceController;
+use App\Http\Controllers\Billing\InvoiceReturnController;
+use App\Http\Controllers\Billing\PaymentCatalogController;
+use App\Http\Controllers\Billing\PaymentController;
+use App\Http\Controllers\Billing\ReceivablesPayablesController;
 use App\Http\Controllers\BranchContextController;
 use App\Http\Controllers\Catalog\ProductCategoryController;
 use App\Http\Controllers\Catalog\ProductController;
@@ -14,6 +18,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Fiscal\FiscalOverviewController;
 use App\Http\Controllers\Inventory\InventoryController;
 use App\Http\Controllers\Inventory\KardexController;
+use App\Http\Controllers\Pos\PosController;
 use App\Http\Controllers\Purchases\PurchaseController;
 use App\Http\Controllers\Settings\ActiveSessionController;
 use App\Http\Controllers\Settings\AuditLogController;
@@ -159,7 +164,17 @@ Route::middleware(['auth', 'active'])->group(function (): void {
             Route::put('/maintenance-kits/{maintenanceKit}', [MaintenanceKitController::class, 'update'])->name('maintenance-kits.update');
         });
 
-        // Branch-isolated Invoices & Settlement Documents (Phase 07)
+        // Branch-isolated Invoices, Internal Returns, POS, Payments, AR (CxC) & AP (CxP) (Phases 07 & 08A)
+        Route::get('/pos', [PosController::class, 'index'])
+            ->middleware(['permission:pos.use'])
+            ->name('pos.index');
+        Route::get('/pos/lookup', [PosController::class, 'lookup'])
+            ->middleware(['permission:pos.use'])
+            ->name('pos.lookup');
+        Route::post('/pos/sales', [PosController::class, 'store'])
+            ->middleware(['branch.operational', 'permission:pos.use'])
+            ->name('pos.sales.store');
+
         Route::get('/invoices', [InvoiceController::class, 'index'])
             ->middleware(['permission:invoices.view'])
             ->name('invoices.index');
@@ -169,6 +184,34 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])
             ->middleware(['permission:invoices.view'])
             ->name('invoices.pdf');
+        Route::post('/invoices/{invoice}/returns', [InvoiceReturnController::class, 'store'])
+            ->middleware(['branch.operational', 'permission:returns.create'])
+            ->name('invoices.returns.store');
+
+        Route::get('/payments', [PaymentController::class, 'index'])
+            ->middleware(['permission:payments.view'])
+            ->name('payments.index');
+        Route::middleware(['branch.operational'])->group(function (): void {
+            Route::post('/payments/customer', [PaymentController::class, 'storeCustomer'])
+                ->middleware(['permission:payments.create'])
+                ->name('payments.customer.store');
+            Route::post('/payments/supplier', [PaymentController::class, 'storeSupplier'])
+                ->middleware(['permission:payables.pay'])
+                ->name('payments.supplier.store');
+            Route::post('/payments/{payment}/allocate', [PaymentController::class, 'allocate'])
+                ->middleware(['permission:payments.create'])
+                ->name('payments.allocate');
+            Route::post('/payments/{payment}/void', [PaymentController::class, 'void'])
+                ->middleware(['permission:payments.void'])
+                ->name('payments.void');
+        });
+
+        Route::get('/accounts-receivable', [ReceivablesPayablesController::class, 'receivables'])
+            ->middleware(['permission:receivables.view'])
+            ->name('accounts-receivable.index');
+        Route::get('/accounts-payable', [ReceivablesPayablesController::class, 'payables'])
+            ->middleware(['permission:payables.view'])
+            ->name('accounts-payable.index');
 
         // Bajaj 3-wheel Mototaxis & Ownership History (shared; operational writes require concrete branch)
         Route::get('/vehicles', [VehicleController::class, 'index'])
@@ -284,6 +327,19 @@ Route::middleware(['auth', 'active'])->group(function (): void {
             Route::middleware(['permission:document_series.manage', 'branch.operational'])->group(function (): void {
                 Route::post('/document-series', [DocumentSeriesController::class, 'store'])->name('document-series.store');
                 Route::put('/document-series/{documentSeries}', [DocumentSeriesController::class, 'update'])->name('document-series.update');
+            });
+
+            // Shared Payment Catalogs (banks, Yape/Plin accounts, payment terms — Phase 08A)
+            Route::get('/payment-catalogs', [PaymentCatalogController::class, 'index'])
+                ->middleware(['permission:payment_catalogs.view'])
+                ->name('payment-catalogs.index');
+            Route::middleware(['permission:payment_catalogs.manage', 'branch.operational'])->group(function (): void {
+                Route::post('/payment-catalogs/banks', [PaymentCatalogController::class, 'storeBank'])->name('payment-catalogs.banks.store');
+                Route::put('/payment-catalogs/banks/{bank}', [PaymentCatalogController::class, 'updateBank'])->name('payment-catalogs.banks.update');
+                Route::post('/payment-catalogs/yape-accounts', [PaymentCatalogController::class, 'storeYapeAccount'])->name('payment-catalogs.yape.store');
+                Route::put('/payment-catalogs/yape-accounts/{yapeAccount}', [PaymentCatalogController::class, 'updateYapeAccount'])->name('payment-catalogs.yape.update');
+                Route::post('/payment-catalogs/payment-terms', [PaymentCatalogController::class, 'storePaymentTerm'])->name('payment-catalogs.terms.store');
+                Route::put('/payment-catalogs/payment-terms/{paymentTerm}', [PaymentCatalogController::class, 'updatePaymentTerm'])->name('payment-catalogs.terms.update');
             });
             Route::get('/password', [PasswordController::class, 'edit'])->name('password.edit');
             Route::put('/password', [PasswordController::class, 'update'])->name('password.update');

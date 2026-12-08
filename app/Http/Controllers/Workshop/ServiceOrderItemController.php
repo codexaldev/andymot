@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Workshop;
 
 use App\Enums\DocumentSeriesType;
+use App\Enums\PaymentCondition;
 use App\Enums\ServiceOrderItemApprovalStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Workshop\ApplyMaintenanceKitRequest;
@@ -140,6 +141,9 @@ final class ServiceOrderItemController extends Controller
         $actor = $request->user();
 
         $documentType = DocumentSeriesType::from($request->string('document_type')->toString());
+        $paymentCondition = PaymentCondition::from($request->string('payment_condition', PaymentCondition::Cash->value)->toString());
+        $paymentTermId = $request->filled('payment_term_id') ? $request->integer('payment_term_id') : null;
+        $dueDate = $request->filled('due_date') ? $request->string('due_date')->toString() : null;
         $notes = $request->filled('notes') ? $request->string('notes')->toString() : null;
 
         $invoice = $this->settlementService->settle(
@@ -148,6 +152,9 @@ final class ServiceOrderItemController extends Controller
             documentType: $documentType,
             expectedLockVersion: $request->integer('lock_version'),
             notes: $notes,
+            paymentCondition: $paymentCondition,
+            paymentTermId: $paymentTermId,
+            dueDate: $dueDate,
         );
 
         return redirect()
