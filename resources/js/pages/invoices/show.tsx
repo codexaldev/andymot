@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
+import { ElectronicInvoicePanel } from '@/components/billing/electronic-invoice-panel';
 import { InputError } from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -44,8 +45,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/app-layout';
 import { formatMoney, formatQuantity } from '@/lib/decimal';
 import {
+    BUYER_DOCUMENT_TYPE_LABELS,
     DOCUMENT_SERIES_TYPE_LABELS,
-    DOCUMENT_TYPE_LABELS,
     INVOICE_ELECTRONIC_STATUS_LABELS,
     INVOICE_ORIGIN_LABELS,
     INVOICE_PAYMENT_STATUS_LABELS,
@@ -72,6 +73,9 @@ type InvoiceShowPageProps = {
     canViewCosts: boolean;
     canRecordPayment: boolean;
     canCreateReturn: boolean;
+    canResendElectronic: boolean;
+    canEmitElectronicNotes: boolean;
+    canVoidElectronic: boolean;
     banks: BankOption[];
     yapeAccounts: YapeAccountOption[];
 };
@@ -89,6 +93,9 @@ export default function InvoiceShow({
     canViewCosts,
     canRecordPayment,
     canCreateReturn,
+    canResendElectronic,
+    canEmitElectronicNotes,
+    canVoidElectronic,
     banks,
     yapeAccounts,
 }: InvoiceShowPageProps) {
@@ -422,7 +429,7 @@ export default function InvoiceShow({
                             <p className="text-muted-foreground">Documento</p>
                             <p className="font-mono">
                                 {
-                                    DOCUMENT_TYPE_LABELS[
+                                    BUYER_DOCUMENT_TYPE_LABELS[
                                         invoice.client_document_type
                                     ]
                                 }{' '}
@@ -436,6 +443,13 @@ export default function InvoiceShow({
                     </CardContent>
                 </Card>
             </div>
+
+            <ElectronicInvoicePanel
+                invoice={invoice}
+                canResendElectronic={canResendElectronic}
+                canEmitElectronicNotes={canEmitElectronicNotes}
+                canVoidElectronic={canVoidElectronic}
+            />
 
             <Card>
                 <CardHeader className="pb-3">

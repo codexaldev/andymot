@@ -73,6 +73,10 @@ export type AuthPermissions = {
     close_cash_registers: boolean;
     execute_imports: boolean;
     manage_backups: boolean;
+    manage_electronic_invoicing: boolean;
+    resend_electronic_invoicing: boolean;
+    emit_electronic_notes: boolean;
+    void_electronic_invoicing: boolean;
 };
 
 export type Auth = {

@@ -13,6 +13,85 @@ import type { DocumentTypeCode } from './workshop';
 
 export type InvoiceOriginCode = 'workshop' | 'pos';
 
+export type SunatBuyerDocumentTypeCode = DocumentTypeCode | 'none';
+
+export type ElectronicProviderCode = 'fake' | 'pse_http' | 'greenter';
+
+export type ElectronicEnvironmentCode = 'beta' | 'production';
+
+export type BoletaDispatchModeCode = 'individual' | 'daily_summary';
+
+export type ElectronicVoidTypeCode =
+    | 'communication_void_factura'
+    | 'daily_summary_void_boleta';
+
+export type ElectronicDocumentSummary = {
+    provider: ElectronicProviderCode;
+    environment: ElectronicEnvironmentCode;
+    dispatch_mode: BoletaDispatchModeCode;
+    status: InvoiceElectronicStatusCode;
+    attempts: number;
+    sunat_ticket: string | null;
+    sunat_response_code: string | null;
+    sunat_response_description: string | null;
+    digest_hash: string | null;
+    has_xml: boolean;
+    has_cdr: boolean;
+    xml_url: string | null;
+    cdr_url: string | null;
+    accepted_at: string | null;
+    rejected_at: string | null;
+    voided_at: string | null;
+    next_retry_at: string | null;
+};
+
+export type InvoiceChildNoteItem = {
+    id: number;
+    document_type: DocumentSeriesTypeCode;
+    full_number: string;
+    total: string;
+    electronic_status: InvoiceElectronicStatusCode;
+    reason_code: string | null;
+    issued_at: string;
+};
+
+export type ElectronicVoidRequestItem = {
+    id: number;
+    void_type: ElectronicVoidTypeCode;
+    batch_code: string;
+    reason: string;
+    status: 'pending' | 'accepted' | 'rejected';
+    sunat_ticket: string | null;
+    sunat_response_description: string | null;
+    requester_name: string;
+    requested_at: string;
+};
+
+export type ElectronicInvoicingSettingsView = {
+    provider: ElectronicProviderCode;
+    environment: ElectronicEnvironmentCode;
+    is_enabled: boolean;
+    boleta_dispatch_mode: BoletaDispatchModeCode;
+    void_deadline_days: number;
+    pse_endpoint_url: string;
+    has_pse_token: boolean;
+    has_sunat_sol_user: boolean;
+    has_sunat_sol_password: boolean;
+    has_certificate: boolean;
+    has_certificate_password: boolean;
+    certificate_subject: string | null;
+    certificate_expires_at: string | null;
+    certificate_alert_days: number;
+    certificate_alert: {
+        level: 'none' | 'ok' | 'expiring_soon' | 'expired';
+        days_remaining: number | null;
+        message: string | null;
+    };
+    last_connection_tested_at: string | null;
+    last_connection_status: string | null;
+    last_connection_message: string | null;
+};
+
 export type PaymentMethodCode =
     | 'cash'
     | 'yape'
@@ -263,8 +342,8 @@ export type InvoiceListItem = {
     credit_badge: string | null;
     is_overdue: boolean;
     days_overdue: number;
-    client_id: number;
-    client_document_type: DocumentTypeCode;
+    client_id: number | null;
+    client_document_type: SunatBuyerDocumentTypeCode;
     client_document_number: string;
     client_name: string;
     currency_symbol: string;
@@ -348,8 +427,8 @@ export type InvoiceDetail = {
     currency_code: CurrencyCodeValue;
     currency_symbol: string;
     tax_rate_percent: string;
-    client_id: number;
-    client_document_type: DocumentTypeCode;
+    client_id: number | null;
+    client_document_type: SunatBuyerDocumentTypeCode;
     client_document_number: string;
     client_name: string;
     client_address: string;
@@ -382,4 +461,14 @@ export type InvoiceDetail = {
     returns: InvoiceReturnSummary[];
     pdf_a4_url: string;
     pdf_80mm_url: string;
+    related_invoice?: {
+        id: number;
+        full_number: string;
+        document_type: DocumentSeriesTypeCode;
+        reason_code: string | null;
+        reason_description: string | null;
+    } | null;
+    electronic_document?: ElectronicDocumentSummary | null;
+    child_notes?: InvoiceChildNoteItem[];
+    void_requests?: ElectronicVoidRequestItem[];
 };

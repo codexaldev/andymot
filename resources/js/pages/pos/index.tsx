@@ -124,11 +124,12 @@ export default function PosIndex({
 
     const [cart, setCart] = useState<CartItem[]>([]);
     const [documentType, setDocumentType] = useState<
-        'internal_sale_note' | 'quote'
+        'internal_sale_note' | 'quote' | 'boleta' | 'factura'
     >('internal_sale_note');
     const [clientId, setClientId] = useState<string>(
         clients[0] ? String(clients[0].id) : '',
     );
+    const allowsFacturas = taxContext.tax_regime !== 'NRUS';
     const [paymentCondition, setPaymentCondition] =
         useState<PaymentConditionCode>('cash');
     const [paymentTermId, setPaymentTermId] = useState<string>('');
@@ -256,7 +257,15 @@ export default function PosIndex({
     }
 
     function handleCheckout(): void {
-        if (!canSubmit || cart.length === 0 || clientId === '') {
+        const isGenericBoleta =
+            documentType === 'boleta' &&
+            (clientId === '' || clientId === 'generic');
+
+        if (
+            !canSubmit ||
+            cart.length === 0 ||
+            (!isGenericBoleta && clientId === '')
+        ) {
             return;
         }
 
@@ -264,16 +273,23 @@ export default function PosIndex({
         setSubmitting(true);
 
         const shouldPayNow =
-            documentType === 'internal_sale_note' &&
+            documentType !== 'quote' &&
             paymentCondition === 'cash' &&
             collectNow &&
             Number(cartSummary.total) > 0;
+
+        const idempotencyKey =
+            typeof crypto !== 'undefined' && 'randomUUID' in crypto
+                ? crypto.randomUUID()
+                : `pos-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 
         router.post(
             posSalesStore.url(),
             {
                 document_type: documentType,
-                client_id: Number(clientId),
+                client_id: isGenericBoleta ? null : Number(clientId),
+                generic_consumer: isGenericBoleta,
+                idempotency_key: idempotencyKey,
                 payment_condition: paymentCondition,
                 payment_term_id:
                     paymentCondition === 'credit' && paymentTermId !== ''
@@ -614,20 +630,36 @@ export default function PosIndex({
                                     <Button
                                         type="button"
                                         size="sm"
-                                        variant="outline"
-                                        disabled
-                                        title="Disponible en Fase 09"
+                                        variant={
+                                            documentType === 'boleta'
+                                                ? 'default'
+                                                : 'outline'
+                                        }
+                                        onClick={() =>
+                                            setDocumentType('boleta')
+                                        }
                                     >
-                                        Boleta (Fase 09)
+                                        Boleta SUNAT (B001)
                                     </Button>
                                     <Button
                                         type="button"
                                         size="sm"
-                                        variant="outline"
-                                        disabled
-                                        title="Disponible en Fase 09"
+                                        variant={
+                                            documentType === 'factura'
+                                                ? 'default'
+                                                : 'outline'
+                                        }
+                                        disabled={!allowsFacturas}
+                                        title={
+                                            allowsFacturas
+                                                ? 'Emitir Factura electrónica (requiere RUC)'
+                                                : 'Bloqueada en régimen NRUS'
+                                        }
+                                        onClick={() =>
+                                            setDocumentType('factura')
+                                        }
                                     >
-                                        Factura (Fase 09)
+                                        Factura SUNAT (F001)
                                     </Button>
                                 </div>
                             </div>
@@ -635,7 +667,12 @@ export default function PosIndex({
                             {/* Client selector */}
                             <div className="space-y-1">
                                 <Label htmlFor="pos_client" className="text-xs">
-                                    Cliente *
+                                    Cliente{' '}
+                                    {documentType === 'boleta'
+                                        ? '(genérico permitido hasta S/ 700.00)'
+                                        : documentType === 'factura'
+                                          ? '(RUC obligatorio) *'
+                                          : '*'}
                                 </Label>
                                 <Select
                                     value={clientId}
@@ -648,6 +685,12 @@ export default function PosIndex({
                                         <SelectValue placeholder="Seleccionar cliente..." />
                                     </SelectTrigger>
                                     <SelectContent>
+                                        {documentType === 'boleta' && (
+                                            <SelectItem value="generic">
+                                                CLIENTES VARIOS — Sin documento
+                                                (hasta S/ 700.00)
+                                            </SelectItem>
+                                        )}
                                         {clients.map((c) => (
                                             <SelectItem
                                                 key={c.id}
@@ -789,7 +832,7 @@ export default function PosIndex({
                             </div>
 
                             {/* Payment condition & immediate payment */}
-                            {documentType === 'internal_sale_note' && (
+                            {documentType !== 'quote' && (
                                 <div className="space-y-2.5 rounded-lg border bg-muted/20 p-3">
                                     <div className="grid grid-cols-2 gap-2">
                                         <div className="space-y-1">

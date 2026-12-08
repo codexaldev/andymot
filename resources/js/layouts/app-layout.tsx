@@ -15,6 +15,7 @@ import {
     Eye,
     FileCheck2,
     FileDigit,
+    FileKey2,
     FileSpreadsheet,
     FileUp,
     GitBranch,
@@ -89,6 +90,7 @@ import { index as backupsIndex } from '@/routes/settings/backups';
 import { index as branchesIndex } from '@/routes/settings/branches';
 import { edit as companyEdit } from '@/routes/settings/company';
 import { index as documentSeriesIndex } from '@/routes/settings/document-series';
+import { edit as electronicInvoicingEdit } from '@/routes/settings/electronic-invoicing';
 import { edit as passwordEdit } from '@/routes/settings/password';
 import { index as paymentCatalogsIndex } from '@/routes/settings/payment-catalogs';
 import { index as sessionsIndex } from '@/routes/settings/sessions';
@@ -275,6 +277,12 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: companyEdit.url(),
             icon: Building2,
             visible: auth.can.manage_company_settings,
+        },
+        {
+            label: 'Facturación SUNAT',
+            href: electronicInvoicingEdit.url(),
+            icon: FileKey2,
+            visible: auth.can.manage_electronic_invoicing,
         },
         {
             label: 'Bitácora de auditoría',

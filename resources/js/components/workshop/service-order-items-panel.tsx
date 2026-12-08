@@ -2152,7 +2152,7 @@ export function ServiceOrderItemsPanel({
                         <div className="space-y-2">
                             <Label>Tipo de comprobante a emitir</Label>
                             <div className="space-y-2">
-                                <label className="flex cursor-pointer items-center justify-between rounded-lg border border-primary bg-primary/5 p-3">
+                                <label className="flex cursor-pointer items-center justify-between rounded-lg border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
                                     <div className="flex items-center gap-2.5">
                                         <input
                                             type="radio"
@@ -2176,44 +2176,98 @@ export function ServiceOrderItemsPanel({
                                                 Nota de venta interna (NV01-...)
                                             </p>
                                             <p className="text-xs text-muted-foreground">
-                                                Habilitada en Fase 07 · Estado
+                                                Control interno · Estado
                                                 electrónico: No aplica · PDF A4
                                                 y 80 mm
                                             </p>
                                         </div>
                                     </div>
-                                    <Badge variant="success">Activo</Badge>
+                                    <Badge variant="secondary">Interno</Badge>
                                 </label>
 
-                                <div className="flex items-center justify-between rounded-lg border bg-muted/40 p-3 opacity-65">
-                                    <div>
-                                        <p className="text-sm font-medium">
-                                            Boleta de venta electrónica SUNAT
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                            Serie B001-... con envío a PSE /
-                                            SUNAT
-                                        </p>
+                                <label className="flex cursor-pointer items-center justify-between rounded-lg border p-3 has-[:checked]:border-primary has-[:checked]:bg-primary/5">
+                                    <div className="flex items-center gap-2.5">
+                                        <input
+                                            type="radio"
+                                            name="document_type"
+                                            value="boleta"
+                                            checked={
+                                                settleForm.data
+                                                    .document_type === 'boleta'
+                                            }
+                                            onChange={() =>
+                                                settleForm.setData(
+                                                    'document_type',
+                                                    'boleta',
+                                                )
+                                            }
+                                            className="accent-primary"
+                                        />
+                                        <div>
+                                            <p className="text-sm font-semibold">
+                                                Boleta de venta electrónica
+                                                SUNAT (B001-...)
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                Envío asíncrono SUNAT / PSE ·
+                                                Mayores a S/ 700.00 exigen
+                                                nombres completos y doc. SUNAT
+                                            </p>
+                                        </div>
                                     </div>
-                                    <Badge variant="secondary">
-                                        Disponible en Fase 09
-                                    </Badge>
-                                </div>
+                                    <Badge variant="success">SUNAT</Badge>
+                                </label>
 
-                                <div className="flex items-center justify-between rounded-lg border bg-muted/40 p-3 opacity-65">
-                                    <div>
-                                        <p className="text-sm font-medium">
-                                            Factura electrónica SUNAT
-                                        </p>
-                                        <p className="text-xs text-muted-foreground">
-                                            Serie F001-... con envío a PSE /
-                                            SUNAT (bloqueada en NRUS)
-                                        </p>
+                                <label
+                                    className={`flex items-center justify-between rounded-lg border p-3 ${
+                                        taxContext.tax_regime === 'NRUS'
+                                            ? 'cursor-not-allowed bg-muted/40 opacity-60'
+                                            : 'cursor-pointer has-[:checked]:border-primary has-[:checked]:bg-primary/5'
+                                    }`}
+                                >
+                                    <div className="flex items-center gap-2.5">
+                                        <input
+                                            type="radio"
+                                            name="document_type"
+                                            value="factura"
+                                            disabled={
+                                                taxContext.tax_regime === 'NRUS'
+                                            }
+                                            checked={
+                                                settleForm.data
+                                                    .document_type === 'factura'
+                                            }
+                                            onChange={() =>
+                                                settleForm.setData(
+                                                    'document_type',
+                                                    'factura',
+                                                )
+                                            }
+                                            className="accent-primary"
+                                        />
+                                        <div>
+                                            <p className="text-sm font-semibold">
+                                                Factura electrónica SUNAT
+                                                (F001-...)
+                                            </p>
+                                            <p className="text-xs text-muted-foreground">
+                                                Exige cliente con RUC válido y
+                                                razón social (bloqueada en NRUS)
+                                            </p>
+                                        </div>
                                     </div>
-                                    <Badge variant="secondary">
-                                        Disponible en Fase 09
+                                    <Badge
+                                        variant={
+                                            taxContext.tax_regime === 'NRUS'
+                                                ? 'destructive'
+                                                : 'success'
+                                        }
+                                    >
+                                        {taxContext.tax_regime === 'NRUS'
+                                            ? 'Bloqueada NRUS'
+                                            : 'SUNAT'}
                                     </Badge>
-                                </div>
+                                </label>
                             </div>
                             <InputError
                                 message={settleForm.errors.document_type}

@@ -31,8 +31,8 @@ import {
 import { AppLayout } from '@/layouts/app-layout';
 import { formatMoney, formatQuantity } from '@/lib/decimal';
 import {
+    BUYER_DOCUMENT_TYPE_LABELS,
     DOCUMENT_SERIES_TYPE_LABELS,
-    DOCUMENT_TYPE_LABELS,
     INVOICE_ELECTRONIC_STATUS_LABELS,
     INVOICE_ORIGIN_LABELS,
     INVOICE_PAYMENT_STATUS_LABELS,
@@ -493,7 +493,7 @@ export default function InvoicesIndex({
                                                         </p>
                                                         <p className="font-mono text-[11px] text-muted-foreground">
                                                             {
-                                                                DOCUMENT_TYPE_LABELS[
+                                                                BUYER_DOCUMENT_TYPE_LABELS[
                                                                     inv
                                                                         .client_document_type
                                                                 ]

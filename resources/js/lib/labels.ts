@@ -1,5 +1,6 @@
 import type {
     BranchContextModeCode,
+    BoletaDispatchModeCode,
     CashMovementTypeCode,
     CashRegisterStatusCode,
     CommissionTypeCode,
@@ -7,6 +8,9 @@ import type {
     CurrencyCodeValue,
     DocumentSeriesTypeCode,
     DocumentTypeCode,
+    ElectronicEnvironmentCode,
+    ElectronicProviderCode,
+    ElectronicVoidTypeCode,
     ExteriorConditionTagCode,
     FuelLevelCode,
     FuelTypeCode,
@@ -106,6 +110,14 @@ export const DOCUMENT_TYPE_LABELS: Record<DocumentTypeCode, string> = {
     ruc: 'RUC',
     ce: 'Carné de extranjería (CE)',
     passport: 'Pasaporte',
+};
+
+export const BUYER_DOCUMENT_TYPE_LABELS: Record<
+    DocumentTypeCode | 'none',
+    string
+> = {
+    ...DOCUMENT_TYPE_LABELS,
+    none: 'Sin documento (Genérico SUNAT)',
 };
 
 export const MECHANIC_SPECIALTY_LABELS: Record<MechanicSpecialtyCode, string> =
@@ -439,6 +451,63 @@ export const CSV_IMPORT_ENTITY_LABELS: Record<CsvImportEntityCode, string> = {
     products: 'Repuestos (con stock inicial)',
 };
 
+export const ELECTRONIC_PROVIDER_LABELS: Record<
+    ElectronicProviderCode,
+    string
+> = {
+    fake: 'Simulador interno (Pruebas / Sandbox)',
+    pse_http: 'PSE / OSE externo vía HTTP JSON',
+    greenter: 'Greenter PHP directo (requiere ext-soap)',
+};
+
+export const ELECTRONIC_ENVIRONMENT_LABELS: Record<
+    ElectronicEnvironmentCode,
+    string
+> = {
+    beta: 'Beta / Homologación SUNAT',
+    production: 'Producción SUNAT',
+};
+
+export const BOLETA_DISPATCH_MODE_LABELS: Record<
+    BoletaDispatchModeCode,
+    string
+> = {
+    individual: 'Envío individual por comprobante',
+    daily_summary: 'Resumen Diario de Boletas (RC)',
+};
+
+export const ELECTRONIC_VOID_TYPE_LABELS: Record<
+    ElectronicVoidTypeCode,
+    string
+> = {
+    communication_void_factura: 'Comunicación de Baja (RA — Facturas)',
+    daily_summary_void_boleta: 'Resumen Diario de Bajas (RC — Boletas)',
+};
+
+export const SUNAT_CREDIT_NOTE_REASONS: ReadonlyArray<{
+    code: string;
+    label: string;
+}> = [
+    { code: '01', label: '01 — Anulación de la operación' },
+    { code: '02', label: '02 — Anulación por error en el RUC' },
+    { code: '03', label: '03 — Corrección por error en la descripción' },
+    { code: '04', label: '04 — Descuento global' },
+    { code: '05', label: '05 — Descuento por ítem' },
+    { code: '06', label: '06 — Devolución total' },
+    { code: '07', label: '07 — Devolución por ítem' },
+    { code: '09', label: '09 — Disminución en el valor' },
+    { code: '10', label: '10 — Otros conceptos' },
+];
+
+export const SUNAT_DEBIT_NOTE_REASONS: ReadonlyArray<{
+    code: string;
+    label: string;
+}> = [
+    { code: '01', label: '01 — Intereses por mora' },
+    { code: '02', label: '02 — Aumento en el valor' },
+    { code: '03', label: '03 — Penalidades / otros conceptos' },
+];
+
 export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     auth: 'Autenticación',
     security: 'Seguridad / 2FA',
@@ -464,6 +533,7 @@ export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     cash_registers: 'Caja chica',
     imports: 'Importador CSV',
     backups: 'Respaldos y continuidad',
+    electronic_invoicing: 'Facturación electrónica SUNAT',
     default: 'General',
 };
 
@@ -543,6 +613,17 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
     backup_completed: 'Respaldo completo generado',
     backup_failed: 'Error en respaldo completo',
     backups_cleaned: 'Limpieza de respaldos antiguos ejecutada',
+    electronic_settings_updated:
+        'Configuración de facturación electrónica actualizada',
+    electronic_connection_tested: 'Prueba de conexión SUNAT / PSE ejecutada',
+    electronic_document_accepted: 'Comprobante electrónico aceptado por SUNAT',
+    electronic_document_rejected: 'Comprobante electrónico rechazado por SUNAT',
+    electronic_document_transient_retry:
+        'Comprobante electrónico encolado para reintento',
+    electronic_credit_note_issued: 'Nota de Crédito electrónica emitida',
+    electronic_debit_note_issued: 'Nota de Débito electrónica emitida',
+    electronic_void_requested: 'Solicitud de baja SUNAT registrada',
+    electronic_invoice_voided: 'Comprobante electrónico dado de baja en SUNAT',
 };
 
 export function getLabel<K extends string>(
