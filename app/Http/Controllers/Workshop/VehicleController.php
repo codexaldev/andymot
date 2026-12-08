@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleOwner;
 use App\Services\VehicleService;
+use App\Services\Workshop\ServiceOrderService;
 use App\Support\Branch\BranchContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,6 +24,7 @@ final class VehicleController extends Controller
 {
     public function __construct(
         private readonly VehicleService $vehicleService,
+        private readonly ServiceOrderService $serviceOrderService,
         private readonly BranchContext $branchContext,
     ) {}
 
@@ -148,6 +150,13 @@ final class VehicleController extends Controller
             ])->values()->all(),
             'eligibleClients' => $eligibleClients,
             'canTransferOwner' => $actor->can('transferOwner', $vehicle) && $this->branchContext->isBranchScoped(),
+            'canCreateServiceOrder' => $actor->can('service_orders.create') && $this->branchContext->isBranchScoped(),
+            'technicalHistory' => $this->serviceOrderService->technicalHistoryForVehicle(
+                vehicle: $vehicle,
+                actor: $actor,
+                activeBranchId: $this->branchContext->branchId(),
+                isGlobalView: $this->branchContext->isGlobal(),
+            ),
         ]);
     }
 

@@ -25,6 +25,8 @@ use App\Http\Controllers\Settings\TwoFactorController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Suppliers\SupplierController;
 use App\Http\Controllers\Workshop\EmployeeController;
+use App\Http\Controllers\Workshop\ServiceOrderController;
+use App\Http\Controllers\Workshop\ServiceOrderPhotoController;
 use App\Http\Controllers\Workshop\VehicleController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -80,6 +82,52 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::post('/clients/{client}/anonymize', [ClientController::class, 'anonymize'])
             ->middleware(['permission:clients.anonymize'])
             ->name('clients.anonymize');
+
+        // Bajaj 3-wheel Workshop Service Orders: Mobile Reception, Contingency, Inspection & Patio Control (Phase 06)
+        Route::get('/service-orders', [ServiceOrderController::class, 'index'])
+            ->middleware(['permission:service_orders.view'])
+            ->name('service-orders.index');
+        Route::get('/service-orders/reception', [ServiceOrderController::class, 'create'])
+            ->middleware(['permission:service_orders.create'])
+            ->name('service-orders.create');
+        Route::get('/service-orders/lookup-vehicles', [ServiceOrderController::class, 'lookupVehicles'])
+            ->middleware(['permission:service_orders.view'])
+            ->name('service-orders.lookup-vehicles');
+        Route::middleware(['branch.operational'])->group(function (): void {
+            Route::post('/service-orders/quick-client', [ServiceOrderController::class, 'quickStoreClient'])
+                ->middleware(['permission:clients.create'])
+                ->name('service-orders.quick-client');
+            Route::post('/service-orders/quick-vehicle', [ServiceOrderController::class, 'quickStoreVehicle'])
+                ->middleware(['permission:vehicles.create'])
+                ->name('service-orders.quick-vehicle');
+            Route::post('/service-orders', [ServiceOrderController::class, 'store'])
+                ->middleware(['permission:service_orders.create'])
+                ->name('service-orders.store');
+            Route::put('/service-orders/{serviceOrder}', [ServiceOrderController::class, 'update'])
+                ->middleware(['permission:service_orders.update'])
+                ->name('service-orders.update');
+            Route::put('/service-orders/{serviceOrder}/inspection', [ServiceOrderController::class, 'updateInspection'])
+                ->middleware(['permission:service_orders.update'])
+                ->name('service-orders.inspection.update');
+            Route::post('/service-orders/{serviceOrder}/transition', [ServiceOrderController::class, 'transition'])
+                ->middleware(['permission:service_orders.transition|service_orders.cancel'])
+                ->name('service-orders.transition');
+            Route::post('/service-orders/{serviceOrder}/photos', [ServiceOrderPhotoController::class, 'store'])
+                ->middleware(['permission:service_orders.update'])
+                ->name('service-orders.photos.store');
+            Route::delete('/service-orders/{serviceOrder}/photos/{photo}', [ServiceOrderPhotoController::class, 'destroy'])
+                ->middleware(['permission:service_orders.update'])
+                ->name('service-orders.photos.destroy');
+        });
+        Route::get('/service-orders/{serviceOrder}', [ServiceOrderController::class, 'show'])
+            ->middleware(['permission:service_orders.view'])
+            ->name('service-orders.show');
+        Route::get('/service-orders/{serviceOrder}/receipt-pdf', [ServiceOrderController::class, 'receiptPdf'])
+            ->middleware(['permission:service_orders.view'])
+            ->name('service-orders.receipt-pdf');
+        Route::get('/service-orders/{serviceOrder}/photos/{photo}', [ServiceOrderPhotoController::class, 'show'])
+            ->middleware(['permission:service_orders.view'])
+            ->name('service-orders.photos.show');
 
         // Bajaj 3-wheel Mototaxis & Ownership History (shared; operational writes require concrete branch)
         Route::get('/vehicles', [VehicleController::class, 'index'])
