@@ -14,6 +14,7 @@ use App\Models\Employee;
 use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\Service;
+use App\Models\ServiceOrder;
 use App\Models\Supplier;
 use App\Models\TaxRate;
 use App\Models\User;
@@ -26,6 +27,7 @@ use App\Policies\EmployeePolicy;
 use App\Policies\InventoryPolicy;
 use App\Policies\ProductPolicy;
 use App\Policies\PurchasePolicy;
+use App\Policies\ServiceOrderPolicy;
 use App\Policies\ServicePolicy;
 use App\Policies\SupplierPolicy;
 use App\Policies\TaxRatePolicy;
@@ -98,6 +100,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(DocumentSeries::class, DocumentSeriesPolicy::class);
         Gate::policy(BranchStock::class, InventoryPolicy::class);
         Gate::policy(Purchase::class, PurchasePolicy::class);
+        Gate::policy(ServiceOrder::class, ServiceOrderPolicy::class);
 
         Gate::define('manage-company-settings', static fn (User $user): bool => $user->is_active && $user->can('company.manage'));
         Gate::define('manage-tax-rates', static fn (User $user): bool => $user->is_active && $user->can('tax_rates.manage'));

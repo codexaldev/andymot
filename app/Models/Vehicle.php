@@ -109,4 +109,12 @@ class Vehicle extends Model
     {
         return $this->hasMany(VehicleOwner::class)->orderByDesc('started_at')->orderByDesc('id');
     }
+
+    /**
+     * @return HasMany<ServiceOrder, $this>
+     */
+    public function serviceOrders(): HasMany
+    {
+        return $this->hasMany(ServiceOrder::class)->orderByDesc('received_at')->orderByDesc('id');
+    }
 }

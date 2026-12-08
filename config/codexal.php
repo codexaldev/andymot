@@ -22,4 +22,12 @@ return [
         'operator' => '5.0000',
         'accountant' => '0.0000',
     ],
+
+    'inspection_photos' => [
+        'disk' => 'local',
+        'max_count' => 4,
+        'max_kb' => 300,
+        'max_dimension' => 1280,
+        'jpeg_quality' => 80,
+    ],
 ];

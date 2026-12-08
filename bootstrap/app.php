@@ -1,5 +1,6 @@
 <?php
 
+use App\Exceptions\ServiceOrderConflictException;
 use App\Http\Middleware\EnsureBranchOperationalWrite;
 use App\Http\Middleware\EnsureFiscalAccess;
 use App\Http\Middleware\EnsurePasswordIsChanged;
@@ -42,4 +43,13 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(static function (ServiceOrderConflictException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'code' => 'stale_lock_version',
+                'expected_lock_version' => $exception->expectedVersion,
+                'current_lock_version' => $exception->currentVersion,
+            ], 409);
+        });
     })->create();
