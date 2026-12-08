@@ -32,6 +32,7 @@ use App\Models\StockMovement;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Services\Billing\InvoiceBalanceService;
+use App\Services\Cash\CashRegisterService;
 use App\Services\InventoryService;
 use App\Services\Pos\PosService;
 use App\Support\Branch\BranchContext;
@@ -54,6 +55,18 @@ beforeEach(function (): void {
     $this->seed(WorkshopDemoSeeder::class);
     $this->seed(CatalogAndSeriesSeeder::class);
     $this->seed(PaymentCatalogSeeder::class);
+
+    $cashier = User::factory()->create([
+        'branch_id' => null,
+        'must_change_password' => false,
+    ]);
+    $cashier->assignRole(UserRole::GeneralAdmin->value);
+
+    foreach (Branch::query()->get() as $branch) {
+        app(BranchContext::class)->setBranch($branch);
+        app(CashRegisterService::class)->openRegister($cashier, '10000.00', 'Apertura test 08A', $branch->id);
+    }
+    app(BranchContext::class)->reset();
 });
 
 test('CA-08A-03: customer return re-enters inventory at original cost_price_snapshot recalculating CPP preserving value = stock * CPP, adjusts AR and refunds overpayment, and rejects electronic Boleta/Factura', function (): void {

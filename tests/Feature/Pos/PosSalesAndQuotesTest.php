@@ -26,6 +26,7 @@ use App\Models\StockMovement;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Services\Billing\InvoiceBalanceService;
+use App\Services\Cash\CashRegisterService;
 use App\Services\InventoryService;
 use App\Services\Workshop\ServiceOrderItemService;
 use App\Services\Workshop\ServiceOrderService;
@@ -48,6 +49,18 @@ beforeEach(function (): void {
     $this->seed(WorkshopDemoSeeder::class);
     $this->seed(CatalogAndSeriesSeeder::class);
     $this->seed(PaymentCatalogSeeder::class);
+
+    $cashier = User::factory()->create([
+        'branch_id' => null,
+        'must_change_password' => false,
+    ]);
+    $cashier->assignRole(UserRole::GeneralAdmin->value);
+
+    foreach (Branch::query()->get() as $branch) {
+        app(BranchContext::class)->setBranch($branch);
+        app(CashRegisterService::class)->openRegister($cashier, '10000.00', 'Apertura test 08A', $branch->id);
+    }
+    app(BranchContext::class)->reset();
 });
 
 test('CA-08A-04: POS barcode lookup hides cost_price from operator, blocks sale without available_stock, and calculates totals strictly server-side ignoring client-manipulated prices', function (): void {

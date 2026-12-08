@@ -32,6 +32,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\YapeAccount;
 use App\Services\Billing\InvoiceBalanceService;
+use App\Services\Cash\CashRegisterService;
 use App\Services\InventoryService;
 use App\Services\Pos\PosService;
 use App\Services\Workshop\ServiceOrderItemService;
@@ -56,6 +57,18 @@ beforeEach(function (): void {
     $this->seed(WorkshopDemoSeeder::class);
     $this->seed(CatalogAndSeriesSeeder::class);
     $this->seed(PaymentCatalogSeeder::class);
+
+    $cashier = User::factory()->create([
+        'branch_id' => null,
+        'must_change_password' => false,
+    ]);
+    $cashier->assignRole(UserRole::GeneralAdmin->value);
+
+    foreach (Branch::query()->get() as $branch) {
+        app(BranchContext::class)->setBranch($branch);
+        app(CashRegisterService::class)->openRegister($cashier, '10000.00', 'Apertura test 08A', $branch->id);
+    }
+    app(BranchContext::class)->reset();
 });
 
 test('shared payment catalogs seed idempotently, allow general_admin CRUD in active branch, and block operator and global operational writes', function (): void {
