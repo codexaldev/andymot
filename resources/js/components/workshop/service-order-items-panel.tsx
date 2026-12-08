@@ -1,5 +1,6 @@
 import { Link, router, useForm } from '@inertiajs/react';
 import {
+    Banknote,
     CheckCircle2,
     FileCheck2,
     FileText,
@@ -13,6 +14,7 @@ import {
     Receipt,
     ShieldCheck,
     Trash2,
+    Wallet,
     Wrench,
     XCircle,
 } from 'lucide-react';
@@ -60,12 +62,16 @@ import {
     INVOICE_ELECTRONIC_STATUS_LABELS,
     INVOICE_PAYMENT_STATUS_LABELS,
     INVOICE_STATUS_LABELS,
+    PAYMENT_CONDITION_LABELS,
+    PAYMENT_METHOD_LABELS,
+    PAYMENT_STATUS_LABELS,
     SERVICE_ORDER_ITEM_APPROVAL_LABELS,
     SERVICE_ORDER_ITEM_TYPE_LABELS,
     SUNAT_UNIT_LABELS,
     TAX_AFFECTATION_LABELS,
     TAX_REGIME_LABELS,
 } from '@/lib/labels';
+import { store as paymentsCustomerStore } from '@/routes/payments/customer';
 import {
     applyKit as serviceOrdersApplyKit,
     settle as serviceOrdersSettle,
@@ -77,11 +83,15 @@ import {
     update as serviceOrderItemsUpdate,
 } from '@/routes/service-orders/items';
 import type {
+    BankOption,
     DocumentSeriesTypeCode,
     MaintenanceKitItemRecord,
     MechanicOption,
     OrderCatalogProductOption,
     OrderCatalogServiceOption,
+    PaymentConditionCode,
+    PaymentMethodCode,
+    PaymentTermOption,
     ServiceOrderDetail,
     ServiceOrderItemApprovalStatusCode,
     ServiceOrderItemDetail,
@@ -89,6 +99,7 @@ import type {
     SunatUnitCodeValue,
     TaxAffectationCode,
     TaxRegimeCode,
+    YapeAccountOption,
 } from '@/types';
 
 type TaxContextProp = {
@@ -104,13 +115,25 @@ type ServiceOrderItemsPanelProps = {
     maintenanceKits: MaintenanceKitItemRecord[];
     catalogProducts: OrderCatalogProductOption[];
     catalogServices: OrderCatalogServiceOption[];
+    paymentTerms: PaymentTermOption[];
+    banks: BankOption[];
+    yapeAccounts: YapeAccountOption[];
     canUpdate: boolean;
     canSettle: boolean;
+    canRecordAdvance: boolean;
     canViewCosts: boolean;
     maxDiscountPercent: string;
     taxContext: TaxContextProp;
     onConflict: (status: number) => boolean | undefined;
 };
+
+const PAYMENT_METHODS: readonly PaymentMethodCode[] = [
+    'cash',
+    'yape',
+    'plin',
+    'bank_transfer',
+    'card',
+];
 
 const ITEM_TYPES: readonly ServiceOrderItemTypeCode[] = [
     'part_stock',
@@ -168,8 +191,12 @@ export function ServiceOrderItemsPanel({
     maintenanceKits,
     catalogProducts,
     catalogServices,
+    paymentTerms,
+    banks,
+    yapeAccounts,
     canUpdate,
     canSettle,
+    canRecordAdvance,
     canViewCosts,
     maxDiscountPercent,
     taxContext,
@@ -200,6 +227,34 @@ export function ServiceOrderItemsPanel({
     // Settlement modal state
     const [settleDialogOpen, setSettleDialogOpen] = useState(false);
 
+    // Advance payment modal state
+    const [advanceDialogOpen, setAdvanceDialogOpen] = useState(false);
+
+    const creditTerms = useMemo(
+        () => paymentTerms.filter((term) => term.days > 0),
+        [paymentTerms],
+    );
+
+    const advanceForm = useForm({
+        client_id: order.client.id,
+        service_order_id: order.id,
+        payment_method: 'cash' as PaymentMethodCode,
+        bank_id: '',
+        yape_account_id: '',
+        amount: '',
+        reference_number: '',
+        notes: '',
+    });
+
+    const filteredYapeAccounts = useMemo(
+        () =>
+            yapeAccounts.filter(
+                (account) =>
+                    account.provider === advanceForm.data.payment_method,
+            ),
+        [yapeAccounts, advanceForm.data.payment_method],
+    );
+
     const itemForm = useForm({
         lock_version: order.lock_version,
         item_type: 'part_stock' as ServiceOrderItemTypeCode,
@@ -223,6 +278,9 @@ export function ServiceOrderItemsPanel({
     const settleForm = useForm({
         lock_version: order.lock_version,
         document_type: 'internal_sale_note' as DocumentSeriesTypeCode,
+        payment_condition: 'cash' as PaymentConditionCode,
+        payment_term_id: '',
+        due_date: '',
         notes: '',
     });
 
@@ -520,6 +578,9 @@ export function ServiceOrderItemsPanel({
         settleForm.setData({
             lock_version: order.lock_version,
             document_type: 'internal_sale_note',
+            payment_condition: 'cash',
+            payment_term_id: creditTerms[0] ? String(creditTerms[0].id) : '',
+            due_date: '',
             notes: '',
         });
         settleForm.clearErrors();
@@ -532,6 +593,15 @@ export function ServiceOrderItemsPanel({
         settleForm.transform((data) => ({
             ...data,
             lock_version: order.lock_version,
+            payment_term_id:
+                data.payment_condition === 'credit' &&
+                data.payment_term_id !== ''
+                    ? Number(data.payment_term_id)
+                    : null,
+            due_date:
+                data.payment_condition === 'credit' && data.due_date !== ''
+                    ? data.due_date
+                    : null,
         }));
 
         settleForm.post(serviceOrdersSettle.url(order.id), {
@@ -540,6 +610,56 @@ export function ServiceOrderItemsPanel({
                 setSettleDialogOpen(false);
             },
             onHttpException: (response) => onConflict(response.status),
+        });
+    }
+
+    function openAdvanceDialog(): void {
+        advanceForm.setData({
+            client_id: order.client.id,
+            service_order_id: order.id,
+            payment_method: 'cash',
+            bank_id: '',
+            yape_account_id: '',
+            amount: '',
+            reference_number: '',
+            notes: '',
+        });
+        advanceForm.clearErrors();
+        setAdvanceDialogOpen(true);
+    }
+
+    function handleAdvanceSubmit(event: FormEvent<HTMLFormElement>): void {
+        event.preventDefault();
+
+        advanceForm.transform((data) => ({
+            client_id: order.client.id,
+            service_order_id: order.id,
+            payment_method: data.payment_method,
+            bank_id:
+                (data.payment_method === 'bank_transfer' ||
+                    data.payment_method === 'card') &&
+                data.bank_id !== ''
+                    ? Number(data.bank_id)
+                    : null,
+            yape_account_id:
+                (data.payment_method === 'yape' ||
+                    data.payment_method === 'plin') &&
+                data.yape_account_id !== ''
+                    ? Number(data.yape_account_id)
+                    : null,
+            amount: data.amount,
+            reference_number:
+                data.reference_number.trim() === ''
+                    ? null
+                    : data.reference_number.trim(),
+            notes: data.notes.trim() === '' ? null : data.notes.trim(),
+        }));
+
+        advanceForm.post(paymentsCustomerStore.url(), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setAdvanceDialogOpen(false);
+            },
         });
     }
 
@@ -582,6 +702,11 @@ export function ServiceOrderItemsPanel({
                                         ]
                                     }
                                 </Badge>
+                                {order.active_invoice.credit_badge && (
+                                    <Badge variant="warning">
+                                        {order.active_invoice.credit_badge}
+                                    </Badge>
+                                )}
                             </div>
                             <p className="text-xs text-muted-foreground">
                                 {
@@ -594,6 +719,20 @@ export function ServiceOrderItemsPanel({
                                 <span className="font-mono font-semibold text-foreground">
                                     {formatMoney(
                                         order.active_invoice.total,
+                                        order.active_invoice.currency_symbol,
+                                    )}
+                                </span>{' '}
+                                · Pagado:{' '}
+                                <span className="font-mono font-semibold text-emerald-700">
+                                    {formatMoney(
+                                        order.active_invoice.paid_amount,
+                                        order.active_invoice.currency_symbol,
+                                    )}
+                                </span>{' '}
+                                · Saldo:{' '}
+                                <span className="font-mono font-semibold text-foreground">
+                                    {formatMoney(
+                                        order.active_invoice.balance_due,
                                         order.active_invoice.currency_symbol,
                                     )}
                                 </span>
@@ -924,6 +1063,172 @@ export function ServiceOrderItemsPanel({
                                     )}
                                     Cargar kit
                                 </Button>
+                            </div>
+                        </CardContent>
+                    )}
+                </Card>
+            )}
+
+            {/* Advance payments on service order */}
+            {(canRecordAdvance || order.advance_payments.length > 0) && (
+                <Card>
+                    <CardHeader className="pb-3">
+                        <CardTitle className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                            <span className="flex items-center gap-2">
+                                <Wallet className="size-4 text-primary" />
+                                Adelantos registrados en la orden (
+                                {order.advance_payments.length})
+                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <Badge
+                                    variant="secondary"
+                                    className="font-mono text-xs"
+                                >
+                                    Vigentes:{' '}
+                                    {formatMoney(
+                                        order.active_advances_total,
+                                        currency,
+                                    )}
+                                </Badge>
+                                {canRecordAdvance && (
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={openAdvanceDialog}
+                                    >
+                                        <Banknote className="size-4" />
+                                        Registrar adelanto
+                                    </Button>
+                                )}
+                            </div>
+                        </CardTitle>
+                        <CardDescription className="text-xs">
+                            Los adelantos vigentes se imputan automáticamente al
+                            comprobante al liquidar la orden, manteniendo el
+                            comprobante inmutable.
+                        </CardDescription>
+                    </CardHeader>
+                    {order.advance_payments.length > 0 && (
+                        <CardContent>
+                            <div
+                                tabIndex={0}
+                                role="region"
+                                aria-label="Adelantos registrados en la orden"
+                                className="overflow-x-auto rounded-lg border"
+                            >
+                                <table className="w-full text-left text-xs">
+                                    <thead className="border-b bg-muted/50 text-muted-foreground uppercase">
+                                        <tr>
+                                            <th
+                                                scope="col"
+                                                className="px-3 py-2"
+                                            >
+                                                Código
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className="px-3 py-2"
+                                            >
+                                                Fecha
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className="px-3 py-2"
+                                            >
+                                                Método / Ref.
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className="px-3 py-2 text-right"
+                                            >
+                                                Monto
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className="px-3 py-2 text-right"
+                                            >
+                                                Imputado
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className="px-3 py-2 text-right"
+                                            >
+                                                Estado
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y">
+                                        {order.advance_payments.map(
+                                            (advance) => (
+                                                <tr
+                                                    key={advance.id}
+                                                    className={
+                                                        advance.status ===
+                                                        'voided'
+                                                            ? 'opacity-60'
+                                                            : undefined
+                                                    }
+                                                >
+                                                    <td className="px-3 py-2 font-mono font-medium whitespace-nowrap">
+                                                        {advance.payment_code}
+                                                    </td>
+                                                    <td className="px-3 py-2 font-mono whitespace-nowrap">
+                                                        {advance.paid_at}
+                                                    </td>
+                                                    <td className="px-3 py-2">
+                                                        <span>
+                                                            {
+                                                                PAYMENT_METHOD_LABELS[
+                                                                    advance
+                                                                        .payment_method
+                                                                ]
+                                                            }
+                                                        </span>
+                                                        {advance.reference_number && (
+                                                            <span className="ml-1.5 font-mono text-[11px] text-muted-foreground">
+                                                                (
+                                                                {
+                                                                    advance.reference_number
+                                                                }
+                                                                )
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right font-mono font-semibold whitespace-nowrap">
+                                                        {formatMoney(
+                                                            advance.amount_pen,
+                                                            currency,
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right font-mono whitespace-nowrap text-muted-foreground">
+                                                        {formatMoney(
+                                                            advance.allocated_amount,
+                                                            currency,
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 py-2 text-right whitespace-nowrap">
+                                                        <Badge
+                                                            variant={
+                                                                advance.status ===
+                                                                'active'
+                                                                    ? 'success'
+                                                                    : 'destructive'
+                                                            }
+                                                        >
+                                                            {
+                                                                PAYMENT_STATUS_LABELS[
+                                                                    advance
+                                                                        .status
+                                                                ]
+                                                            }
+                                                        </Badge>
+                                                    </td>
+                                                </tr>
+                                            ),
+                                        )}
+                                    </tbody>
+                                </table>
                             </div>
                         </CardContent>
                     )}
@@ -1931,6 +2236,128 @@ export function ServiceOrderItemsPanel({
                             />
                         </div>
 
+                        <div className="space-y-3 rounded-lg border p-3">
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="settle_payment_condition">
+                                        Condición de pago
+                                    </Label>
+                                    <Select
+                                        value={
+                                            settleForm.data.payment_condition
+                                        }
+                                        onValueChange={(value) =>
+                                            settleForm.setData(
+                                                'payment_condition',
+                                                value as PaymentConditionCode,
+                                            )
+                                        }
+                                    >
+                                        <SelectTrigger id="settle_payment_condition">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="cash">
+                                                {PAYMENT_CONDITION_LABELS.cash}
+                                            </SelectItem>
+                                            <SelectItem value="credit">
+                                                {
+                                                    PAYMENT_CONDITION_LABELS.credit
+                                                }
+                                            </SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <InputError
+                                        message={
+                                            settleForm.errors.payment_condition
+                                        }
+                                    />
+                                </div>
+
+                                {settleForm.data.payment_condition ===
+                                    'credit' && (
+                                    <div className="space-y-1.5">
+                                        <Label htmlFor="settle_payment_term">
+                                            Plazo de crédito
+                                        </Label>
+                                        <Select
+                                            value={
+                                                settleForm.data.payment_term_id
+                                            }
+                                            onValueChange={(value) =>
+                                                settleForm.setData(
+                                                    'payment_term_id',
+                                                    value,
+                                                )
+                                            }
+                                        >
+                                            <SelectTrigger id="settle_payment_term">
+                                                <SelectValue placeholder="Seleccionar plazo..." />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {creditTerms.map((term) => (
+                                                    <SelectItem
+                                                        key={term.id}
+                                                        value={String(term.id)}
+                                                    >
+                                                        {term.name} ({term.days}{' '}
+                                                        días)
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <InputError
+                                            message={
+                                                settleForm.errors
+                                                    .payment_term_id
+                                            }
+                                        />
+                                    </div>
+                                )}
+                            </div>
+
+                            {settleForm.data.payment_condition === 'credit' && (
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="settle_due_date">
+                                        Fecha de vencimiento personalizada
+                                        (opcional)
+                                    </Label>
+                                    <Input
+                                        id="settle_due_date"
+                                        type="date"
+                                        value={settleForm.data.due_date}
+                                        onChange={(e) =>
+                                            settleForm.setData(
+                                                'due_date',
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                    <InputError
+                                        message={settleForm.errors.due_date}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        {Number(order.active_advances_total) > 0 && (
+                            <Alert>
+                                <Wallet />
+                                <AlertDescription className="text-xs">
+                                    Esta orden registra adelantos vigentes por{' '}
+                                    <strong className="font-mono">
+                                        {formatMoney(
+                                            order.active_advances_total,
+                                            currency,
+                                        )}
+                                    </strong>
+                                    . Al confirmar la liquidación, se imputarán
+                                    automáticamente al comprobante emitido sin
+                                    modificar su registro original.
+                                </AlertDescription>
+                            </Alert>
+                        )}
+
                         <div className="space-y-1.5 rounded-lg border bg-muted/30 p-3 text-xs">
                             <div className="flex justify-between">
                                 <span className="text-muted-foreground">
@@ -2006,6 +2433,224 @@ export function ServiceOrderItemsPanel({
                                 {settleForm.processing
                                     ? 'Liquidando...'
                                     : 'Confirmar liquidación'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Record Advance Payment Dialog */}
+            <Dialog
+                open={advanceDialogOpen}
+                onOpenChange={setAdvanceDialogOpen}
+            >
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Banknote className="size-5 text-primary" />
+                            Registrar adelanto — {order.order_code}
+                        </DialogTitle>
+                        <DialogDescription>
+                            El adelanto queda vinculado a esta orden y se
+                            imputará automáticamente al comprobante cuando se
+                            liquide.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <form
+                        onSubmit={handleAdvanceSubmit}
+                        className="space-y-4"
+                        noValidate
+                    >
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="advance_method">
+                                    Método de pago *
+                                </Label>
+                                <Select
+                                    value={advanceForm.data.payment_method}
+                                    onValueChange={(value) => {
+                                        const method =
+                                            value as PaymentMethodCode;
+                                        advanceForm.setData({
+                                            ...advanceForm.data,
+                                            payment_method: method,
+                                            bank_id: '',
+                                            yape_account_id: '',
+                                        });
+                                    }}
+                                >
+                                    <SelectTrigger id="advance_method">
+                                        <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {PAYMENT_METHODS.map((method) => (
+                                            <SelectItem
+                                                key={method}
+                                                value={method}
+                                            >
+                                                {PAYMENT_METHOD_LABELS[method]}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <InputError
+                                    message={advanceForm.errors.payment_method}
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="advance_amount">
+                                    Monto ({currency}) *
+                                </Label>
+                                <Input
+                                    id="advance_amount"
+                                    type="number"
+                                    step="0.01"
+                                    min="0.01"
+                                    className="font-mono"
+                                    placeholder="0.00"
+                                    value={advanceForm.data.amount}
+                                    onChange={(e) =>
+                                        advanceForm.setData(
+                                            'amount',
+                                            e.target.value,
+                                        )
+                                    }
+                                    aria-invalid={Boolean(
+                                        advanceForm.errors.amount,
+                                    )}
+                                />
+                                <InputError
+                                    message={advanceForm.errors.amount}
+                                />
+                            </div>
+                        </div>
+
+                        {(advanceForm.data.payment_method === 'yape' ||
+                            advanceForm.data.payment_method === 'plin') && (
+                            <div className="space-y-1.5">
+                                <Label htmlFor="advance_yape_account">
+                                    Cuenta destino Yape / Plin *
+                                </Label>
+                                <Select
+                                    value={advanceForm.data.yape_account_id}
+                                    onValueChange={(value) =>
+                                        advanceForm.setData(
+                                            'yape_account_id',
+                                            value,
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger id="advance_yape_account">
+                                        <SelectValue placeholder="Seleccionar cuenta..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {filteredYapeAccounts.map((account) => (
+                                            <SelectItem
+                                                key={account.id}
+                                                value={String(account.id)}
+                                            >
+                                                {account.alias} (
+                                                {account.phone_number})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <InputError
+                                    message={advanceForm.errors.yape_account_id}
+                                />
+                            </div>
+                        )}
+
+                        {(advanceForm.data.payment_method === 'bank_transfer' ||
+                            advanceForm.data.payment_method === 'card') && (
+                            <div className="space-y-1.5">
+                                <Label htmlFor="advance_bank">
+                                    Cuenta bancaria destino
+                                    {advanceForm.data.payment_method ===
+                                    'bank_transfer'
+                                        ? ' *'
+                                        : ' (opcional)'}
+                                </Label>
+                                <Select
+                                    value={advanceForm.data.bank_id}
+                                    onValueChange={(value) =>
+                                        advanceForm.setData('bank_id', value)
+                                    }
+                                >
+                                    <SelectTrigger id="advance_bank">
+                                        <SelectValue placeholder="Seleccionar banco..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {banks.map((bank) => (
+                                            <SelectItem
+                                                key={bank.id}
+                                                value={String(bank.id)}
+                                            >
+                                                {bank.code} — {bank.short_name}{' '}
+                                                ({bank.currency_code})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <InputError
+                                    message={advanceForm.errors.bank_id}
+                                />
+                            </div>
+                        )}
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="advance_reference">
+                                N.° de operación / referencia (opcional)
+                            </Label>
+                            <Input
+                                id="advance_reference"
+                                className="font-mono"
+                                maxLength={80}
+                                value={advanceForm.data.reference_number}
+                                onChange={(e) =>
+                                    advanceForm.setData(
+                                        'reference_number',
+                                        e.target.value,
+                                    )
+                                }
+                                placeholder="Ej.: OP-482910"
+                            />
+                            <InputError
+                                message={advanceForm.errors.reference_number}
+                            />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="advance_notes">
+                                Observaciones (opcional)
+                            </Label>
+                            <Textarea
+                                id="advance_notes"
+                                rows={2}
+                                value={advanceForm.data.notes}
+                                onChange={(e) =>
+                                    advanceForm.setData('notes', e.target.value)
+                                }
+                                placeholder="Adelanto para compra de repuestos o inicio de reparación..."
+                            />
+                            <InputError message={advanceForm.errors.notes} />
+                        </div>
+
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">
+                                    Cancelar
+                                </Button>
+                            </DialogClose>
+                            <Button
+                                type="submit"
+                                disabled={advanceForm.processing}
+                            >
+                                {advanceForm.processing
+                                    ? 'Registrando...'
+                                    : 'Guardar adelanto'}
                             </Button>
                         </DialogFooter>
                     </form>

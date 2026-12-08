@@ -83,6 +83,7 @@ import {
 } from '@/routes/service-orders/photos';
 import { show as vehiclesShow } from '@/routes/vehicles';
 import type {
+    BankOption,
     ExteriorConditionTagCode,
     FuelLevelCode,
     InspectionChecklistKey,
@@ -92,11 +93,13 @@ import type {
     MechanicOption,
     OrderCatalogProductOption,
     OrderCatalogServiceOption,
+    PaymentTermOption,
     ServiceOrderDetail,
     ServiceOrderPayerTypeCode,
     ServiceOrderServiceTypeCode,
     ServiceOrderStatusCode,
     TaxRegimeCode,
+    YapeAccountOption,
 } from '@/types';
 
 type ServiceOrderShowPageProps = {
@@ -106,10 +109,14 @@ type ServiceOrderShowPageProps = {
     maintenanceKits: MaintenanceKitItemRecord[];
     catalogProducts: OrderCatalogProductOption[];
     catalogServices: OrderCatalogServiceOption[];
+    paymentTerms: PaymentTermOption[];
+    banks: BankOption[];
+    yapeAccounts: YapeAccountOption[];
     canUpdate: boolean;
     canTransition: boolean;
     canCancel: boolean;
     canSettle: boolean;
+    canRecordAdvance: boolean;
     canViewCosts: boolean;
     maxDiscountPercent: string;
     taxContext: {
@@ -185,8 +192,12 @@ export default function ServiceOrderShow({
     maintenanceKits,
     catalogProducts,
     catalogServices,
+    paymentTerms,
+    banks,
+    yapeAccounts,
     canUpdate,
     canSettle,
+    canRecordAdvance,
     canViewCosts,
     maxDiscountPercent,
     taxContext,
@@ -775,8 +786,12 @@ export default function ServiceOrderShow({
                         maintenanceKits={maintenanceKits}
                         catalogProducts={catalogProducts}
                         catalogServices={catalogServices}
+                        paymentTerms={paymentTerms}
+                        banks={banks}
+                        yapeAccounts={yapeAccounts}
                         canUpdate={canUpdate}
                         canSettle={canSettle}
+                        canRecordAdvance={canRecordAdvance}
                         canViewCosts={canViewCosts}
                         maxDiscountPercent={maxDiscountPercent}
                         taxContext={taxContext}

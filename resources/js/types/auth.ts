@@ -57,6 +57,16 @@ export type AuthPermissions = {
     view_maintenance_kits: boolean;
     manage_maintenance_kits: boolean;
     view_invoices: boolean;
+    view_payment_catalogs: boolean;
+    manage_payment_catalogs: boolean;
+    use_pos: boolean;
+    view_payments: boolean;
+    create_payments: boolean;
+    void_payments: boolean;
+    view_receivables: boolean;
+    view_payables: boolean;
+    pay_payables: boolean;
+    create_returns: boolean;
 };
 
 export type Auth = {

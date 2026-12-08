@@ -2,6 +2,7 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     ArrowLeftRight,
+    Banknote,
     Bike,
     Boxes,
     Building2,
@@ -17,17 +18,21 @@ import {
     GitBranch,
     Globe,
     KeyRound,
+    Landmark,
     Layers,
     LayoutDashboard,
     LogOut,
     Menu,
     MonitorSmartphone,
     Package,
+    Receipt,
     ScrollText,
     ShieldCheck,
     ShoppingCart,
+    Store,
     Truck,
     Users,
+    Wallet,
     Wrench,
     X,
 } from 'lucide-react';
@@ -53,6 +58,8 @@ import {
 } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import { dashboard, logout } from '@/routes';
+import { index as accountsPayableIndex } from '@/routes/accounts-payable';
+import { index as accountsReceivableIndex } from '@/routes/accounts-receivable';
 import { update as branchContextUpdate } from '@/routes/branch-context';
 import { index as clientsIndex } from '@/routes/clients';
 import { index as employeesIndex } from '@/routes/employees';
@@ -63,6 +70,8 @@ import {
 } from '@/routes/inventory';
 import { index as invoicesIndex } from '@/routes/invoices';
 import { index as maintenanceKitsIndex } from '@/routes/maintenance-kits';
+import { index as paymentsIndex } from '@/routes/payments';
+import { index as posIndex } from '@/routes/pos';
 import { index as productsIndex } from '@/routes/products';
 import { index as purchasesIndex } from '@/routes/purchases';
 import {
@@ -75,6 +84,7 @@ import { index as branchesIndex } from '@/routes/settings/branches';
 import { edit as companyEdit } from '@/routes/settings/company';
 import { index as documentSeriesIndex } from '@/routes/settings/document-series';
 import { edit as passwordEdit } from '@/routes/settings/password';
+import { index as paymentCatalogsIndex } from '@/routes/settings/payment-catalogs';
 import { index as sessionsIndex } from '@/routes/settings/sessions';
 import { edit as twoFactorEdit } from '@/routes/settings/two-factor';
 import { index as usersIndex } from '@/routes/settings/users';
@@ -123,10 +133,34 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             visible: auth.can.create_service_orders,
         },
         {
+            label: 'Punto de Venta (POS)',
+            href: posIndex.url(),
+            icon: Store,
+            visible: auth.can.use_pos,
+        },
+        {
             label: 'Comprobantes',
             href: invoicesIndex.url(),
             icon: FileCheck2,
             visible: auth.can.view_invoices,
+        },
+        {
+            label: 'Pagos y adelantos',
+            href: paymentsIndex.url(),
+            icon: Banknote,
+            visible: auth.can.view_payments,
+        },
+        {
+            label: 'Cuentas por cobrar',
+            href: accountsReceivableIndex.url(),
+            icon: Wallet,
+            visible: auth.can.view_receivables,
+        },
+        {
+            label: 'Cuentas por pagar',
+            href: accountsPayableIndex.url(),
+            icon: Receipt,
+            visible: auth.can.view_payables,
         },
         {
             label: 'Kits de mantenimiento',
@@ -193,6 +227,12 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: documentSeriesIndex.url(),
             icon: FileDigit,
             visible: auth.can.view_document_series,
+        },
+        {
+            label: 'Medios de pago',
+            href: paymentCatalogsIndex.url(),
+            icon: Landmark,
+            visible: auth.can.view_payment_catalogs,
         },
         {
             label: 'Vista fiscal',

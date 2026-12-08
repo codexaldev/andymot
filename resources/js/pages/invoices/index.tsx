@@ -3,12 +3,14 @@ import {
     Eye,
     FileCheck2,
     FilterX,
+    Minus,
+    Plus,
     Printer,
     Receipt,
     Search,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -27,13 +29,17 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { AppLayout } from '@/layouts/app-layout';
-import { formatMoney } from '@/lib/decimal';
+import { formatMoney, formatQuantity } from '@/lib/decimal';
 import {
     DOCUMENT_SERIES_TYPE_LABELS,
     DOCUMENT_TYPE_LABELS,
     INVOICE_ELECTRONIC_STATUS_LABELS,
+    INVOICE_ORIGIN_LABELS,
     INVOICE_PAYMENT_STATUS_LABELS,
     INVOICE_STATUS_LABELS,
+    PAYMENT_CONDITION_LABELS,
+    PAYMENT_METHOD_LABELS,
+    PAYMENT_STATUS_LABELS,
 } from '@/lib/labels';
 import {
     index as invoicesIndex,
@@ -58,9 +64,13 @@ type InvoicesIndexPageProps = {
     invoices: PaginatedInvoices;
     canViewCosts: boolean;
     filters: {
+        origin: string;
         document_type: string;
         status: string;
         payment_status: string;
+        payment_condition: string;
+        date_from: string;
+        date_to: string;
         search: string;
     };
 };
@@ -97,29 +107,60 @@ export default function InvoicesIndex({
     filters,
 }: InvoicesIndexPageProps) {
     const [search, setSearch] = useState(filters.search);
-    const [status, setStatus] = useState(filters.status || 'all');
+    const [origin, setOrigin] = useState(filters.origin || 'all');
+    const [documentType, setDocumentType] = useState(
+        filters.document_type || 'all',
+    );
     const [paymentStatus, setPaymentStatus] = useState(
         filters.payment_status || 'all',
     );
+    const [paymentCondition, setPaymentCondition] = useState(
+        filters.payment_condition || 'all',
+    );
+    const [dateFrom, setDateFrom] = useState(filters.date_from);
+    const [dateTo, setDateTo] = useState(filters.date_to);
+    const [expandedIds, setExpandedIds] = useState<number[]>([]);
 
-    function applyFilters(next: {
-        search?: string;
-        status?: string;
+    function toggleExpand(id: number): void {
+        setExpandedIds((prev) =>
+            prev.includes(id)
+                ? prev.filter((item) => item !== id)
+                : [...prev, id],
+        );
+    }
+
+    function applyFilters(next?: {
+        origin?: string;
+        document_type?: string;
         payment_status?: string;
+        payment_condition?: string;
     }): void {
-        const s = next.search ?? search;
-        const st = next.status ?? status;
-        const ps = next.payment_status ?? paymentStatus;
-
         const query: Record<string, string> = {};
-        if (s.trim() !== '') {
-            query.search = s.trim();
+        const o = next?.origin ?? origin;
+        const dt = next?.document_type ?? documentType;
+        const ps = next?.payment_status ?? paymentStatus;
+        const pc = next?.payment_condition ?? paymentCondition;
+
+        if (search.trim() !== '') {
+            query.search = search.trim();
         }
-        if (st !== 'all') {
-            query.status = st;
+        if (o !== 'all') {
+            query.origin = o;
+        }
+        if (dt !== 'all') {
+            query.document_type = dt;
         }
         if (ps !== 'all') {
             query.payment_status = ps;
+        }
+        if (pc !== 'all') {
+            query.payment_condition = pc;
+        }
+        if (dateFrom !== '') {
+            query.date_from = dateFrom;
+        }
+        if (dateTo !== '') {
+            query.date_to = dateTo;
         }
 
         router.get(
@@ -131,20 +172,26 @@ export default function InvoicesIndex({
 
     function handleSearchSubmit(event: FormEvent<HTMLFormElement>): void {
         event.preventDefault();
-        applyFilters({});
+        applyFilters();
     }
 
     function handleReset(): void {
         setSearch('');
-        setStatus('all');
+        setOrigin('all');
+        setDocumentType('all');
         setPaymentStatus('all');
+        setPaymentCondition('all');
+        setDateFrom('');
+        setDateTo('');
         router.get(invoicesIndex.url(), {}, { replace: true });
     }
+
+    const colSpan = canViewCosts ? 7 : 6;
 
     return (
         <AppLayout
             title="Comprobantes y liquidaciones"
-            subtitle="Notas de venta internas y comprobantes emitidos por sucursal con estados comercial, pago y electrónico independientes"
+            subtitle="Listado moderno con fila expandible (+), 3 estados independientes, crédito y detalle inmediato de ítems y pagos"
         >
             <Card>
                 <CardHeader className="pb-3">
@@ -153,47 +200,47 @@ export default function InvoicesIndex({
                         Comprobantes emitidos ({invoices.total})
                     </CardTitle>
                     <CardDescription>
-                        Documentos inmutables de la sucursal activa (o vista
-                        global solo lectura). Descarga PDF A4 o Ticket térmico
-                        80 mm en un clic.
+                        Usa el botón <strong>+</strong> de cada fila para
+                        desplegar fecha/hora, serie, estados, crédito, cliente,
+                        ítems y pagos imputados.
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                     <form
                         onSubmit={handleSearchSubmit}
-                        className="grid gap-3 sm:grid-cols-12"
+                        className="grid gap-2.5 sm:grid-cols-12"
                     >
-                        <div className="relative sm:col-span-5">
+                        <div className="relative sm:col-span-4">
                             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
                             <Input
                                 value={search}
                                 onChange={(e) => setSearch(e.target.value)}
-                                placeholder="Buscar por serie/número, orden OS, cliente o DNI/RUC..."
-                                className="pl-9"
+                                placeholder="Serie/número, orden OS, cliente o DNI/RUC..."
+                                className="h-9 pl-9 text-xs"
                                 aria-label="Buscar comprobantes"
                             />
                         </div>
 
-                        <div className="sm:col-span-3">
+                        <div className="sm:col-span-2">
                             <Select
-                                value={status}
-                                onValueChange={(val) => {
-                                    setStatus(val);
-                                    applyFilters({ status: val });
+                                value={origin}
+                                onValueChange={(v) => {
+                                    setOrigin(v);
+                                    applyFilters({ origin: v });
                                 }}
                             >
-                                <SelectTrigger aria-label="Filtrar por estado comercial">
-                                    <SelectValue placeholder="Estado comercial" />
+                                <SelectTrigger className="h-9 text-xs">
+                                    <SelectValue placeholder="Origen" />
                                 </SelectTrigger>
                                 <SelectContent>
                                     <SelectItem value="all">
-                                        Todos los estados
+                                        Todo origen
                                     </SelectItem>
-                                    <SelectItem value="issued">
-                                        Emitido
+                                    <SelectItem value="workshop">
+                                        Taller
                                     </SelectItem>
-                                    <SelectItem value="cancelled">
-                                        Anulado
+                                    <SelectItem value="pos">
+                                        POS Mostrador
                                     </SelectItem>
                                 </SelectContent>
                             </Select>
@@ -202,12 +249,12 @@ export default function InvoicesIndex({
                         <div className="sm:col-span-2">
                             <Select
                                 value={paymentStatus}
-                                onValueChange={(val) => {
-                                    setPaymentStatus(val);
-                                    applyFilters({ payment_status: val });
+                                onValueChange={(v) => {
+                                    setPaymentStatus(v);
+                                    applyFilters({ payment_status: v });
                                 }}
                             >
-                                <SelectTrigger aria-label="Filtrar por estado de pago">
+                                <SelectTrigger className="h-9 text-xs">
                                     <SelectValue placeholder="Pago" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -225,11 +272,37 @@ export default function InvoicesIndex({
                             </Select>
                         </div>
 
-                        <div className="flex gap-2 sm:col-span-2">
+                        <div className="sm:col-span-2">
+                            <Select
+                                value={paymentCondition}
+                                onValueChange={(v) => {
+                                    setPaymentCondition(v);
+                                    applyFilters({ payment_condition: v });
+                                }}
+                            >
+                                <SelectTrigger className="h-9 text-xs">
+                                    <SelectValue placeholder="Condición" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">
+                                        Contado y crédito
+                                    </SelectItem>
+                                    <SelectItem value="cash">
+                                        Contado
+                                    </SelectItem>
+                                    <SelectItem value="credit">
+                                        Crédito
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+
+                        <div className="flex gap-1.5 sm:col-span-2">
                             <Button
                                 type="submit"
                                 variant="outline"
-                                className="flex-1"
+                                size="sm"
+                                className="h-9 flex-1"
                             >
                                 Filtrar
                             </Button>
@@ -237,23 +310,75 @@ export default function InvoicesIndex({
                                 type="button"
                                 variant="ghost"
                                 size="icon"
+                                className="size-9"
                                 aria-label="Limpiar filtros"
                                 onClick={handleReset}
                             >
                                 <FilterX className="size-4" />
                             </Button>
                         </div>
+
+                        <div className="sm:col-span-3">
+                            <Select
+                                value={documentType}
+                                onValueChange={(v) => {
+                                    setDocumentType(v);
+                                    applyFilters({ document_type: v });
+                                }}
+                            >
+                                <SelectTrigger className="h-8 text-xs">
+                                    <SelectValue placeholder="Tipo de documento" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all">
+                                        Todos los tipos
+                                    </SelectItem>
+                                    <SelectItem value="internal_sale_note">
+                                        Nota de venta interna (NV)
+                                    </SelectItem>
+                                    <SelectItem value="quote">
+                                        Cotización POS (COT)
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Input
+                                type="date"
+                                value={dateFrom}
+                                onChange={(e) => setDateFrom(e.target.value)}
+                                className="h-8 text-xs"
+                                aria-label="Fecha desde"
+                            />
+                        </div>
+                        <div className="sm:col-span-2">
+                            <Input
+                                type="date"
+                                value={dateTo}
+                                onChange={(e) => setDateTo(e.target.value)}
+                                className="h-8 text-xs"
+                                aria-label="Fecha hasta"
+                            />
+                        </div>
                     </form>
 
                     <div
                         tabIndex={0}
                         role="region"
-                        aria-label="Listado de comprobantes emitidos"
+                        aria-label="Listado moderno de comprobantes"
                         className="overflow-x-auto rounded-lg border"
                     >
                         <table className="w-full text-left text-xs">
                             <thead className="border-b bg-muted/50 text-muted-foreground uppercase">
                                 <tr>
+                                    <th
+                                        scope="col"
+                                        className="w-10 px-2 py-2.5 text-center"
+                                    >
+                                        <span className="sr-only">
+                                            Expandir
+                                        </span>
+                                    </th>
                                     <th scope="col" className="px-3 py-2.5">
                                         Comprobante / Sede
                                     </th>
@@ -261,7 +386,7 @@ export default function InvoicesIndex({
                                         Cliente / Orden
                                     </th>
                                     <th scope="col" className="px-3 py-2.5">
-                                        Estados (3 ejes)
+                                        Estados / Crédito
                                     </th>
                                     <th
                                         scope="col"
@@ -289,178 +414,394 @@ export default function InvoicesIndex({
                                 {invoices.data.length === 0 ? (
                                     <tr>
                                         <td
-                                            colSpan={canViewCosts ? 6 : 5}
+                                            colSpan={colSpan}
                                             className="px-4 py-8 text-center text-muted-foreground"
                                         >
-                                            Aún no se registran comprobantes con
+                                            No se encontraron comprobantes con
                                             los criterios seleccionados.
                                         </td>
                                     </tr>
                                 ) : (
-                                    invoices.data.map((inv) => (
-                                        <tr key={inv.id}>
-                                            <td className="px-3 py-2.5">
-                                                <p className="font-mono text-sm font-bold">
-                                                    {inv.full_number}
-                                                </p>
-                                                <p className="text-[11px] text-muted-foreground">
-                                                    {
-                                                        DOCUMENT_SERIES_TYPE_LABELS[
-                                                            inv.document_type
-                                                        ]
-                                                    }
-                                                </p>
-                                                <p className="font-mono text-[11px] text-muted-foreground">
-                                                    {inv.branch_code} ·{' '}
-                                                    {inv.issued_at}
-                                                </p>
-                                            </td>
+                                    invoices.data.map((inv) => {
+                                        const isExpanded = expandedIds.includes(
+                                            inv.id,
+                                        );
 
-                                            <td className="px-3 py-2.5">
-                                                <p className="font-medium text-foreground">
-                                                    {inv.client_name}
-                                                </p>
-                                                <p className="font-mono text-[11px] text-muted-foreground">
-                                                    {
-                                                        DOCUMENT_TYPE_LABELS[
-                                                            inv
-                                                                .client_document_type
-                                                        ]
-                                                    }{' '}
-                                                    {inv.client_document_number}
-                                                </p>
-                                                {inv.service_order_code && (
-                                                    <p className="font-mono text-[11px] text-primary">
-                                                        Orden:{' '}
-                                                        {inv.service_order_code}
-                                                        {inv.vehicle_plate
-                                                            ? ` (${inv.vehicle_plate})`
-                                                            : ''}
-                                                    </p>
-                                                )}
-                                            </td>
-
-                                            <td className="px-3 py-2.5">
-                                                <div className="flex flex-wrap gap-1">
-                                                    <Badge
-                                                        variant={commercialStatusVariant(
-                                                            inv.status,
-                                                        )}
-                                                    >
-                                                        {
-                                                            INVOICE_STATUS_LABELS[
-                                                                inv.status
-                                                            ]
-                                                        }
-                                                    </Badge>
-                                                    <Badge
-                                                        variant={paymentStatusVariant(
-                                                            inv.payment_status,
-                                                        )}
-                                                    >
-                                                        {
-                                                            INVOICE_PAYMENT_STATUS_LABELS[
-                                                                inv
-                                                                    .payment_status
-                                                            ]
-                                                        }
-                                                    </Badge>
-                                                    <Badge variant="secondary">
-                                                        {
-                                                            INVOICE_ELECTRONIC_STATUS_LABELS[
-                                                                inv
-                                                                    .electronic_status
-                                                            ]
-                                                        }
-                                                    </Badge>
-                                                </div>
-                                            </td>
-
-                                            <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
-                                                <p className="font-bold text-foreground">
-                                                    {formatMoney(
-                                                        inv.total,
-                                                        inv.currency_symbol,
-                                                    )}
-                                                </p>
-                                                <p className="text-[11px] text-muted-foreground">
-                                                    Saldo:{' '}
-                                                    {formatMoney(
-                                                        inv.balance_due,
-                                                        inv.currency_symbol,
-                                                    )}
-                                                </p>
-                                            </td>
-
-                                            {canViewCosts && (
-                                                <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap text-muted-foreground">
-                                                    {inv.internal_cost_total !==
-                                                    undefined
-                                                        ? formatMoney(
-                                                              inv.internal_cost_total,
-                                                              inv.currency_symbol,
-                                                          )
-                                                        : '—'}
-                                                </td>
-                                            )}
-
-                                            <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                                                <div className="inline-flex items-center gap-1">
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        className="h-7 px-2 text-[11px]"
-                                                        asChild
-                                                    >
-                                                        <Link
-                                                            href={invoicesShow.url(
-                                                                inv.id,
+                                        return (
+                                            <Fragment key={inv.id}>
+                                                <tr>
+                                                    <td className="px-2 py-2.5 text-center">
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="size-7"
+                                                            aria-expanded={
+                                                                isExpanded
+                                                            }
+                                                            aria-label={
+                                                                isExpanded
+                                                                    ? `Contraer detalle de ${inv.full_number}`
+                                                                    : `Expandir detalle de ${inv.full_number}`
+                                                            }
+                                                            onClick={() =>
+                                                                toggleExpand(
+                                                                    inv.id,
+                                                                )
+                                                            }
+                                                        >
+                                                            {isExpanded ? (
+                                                                <Minus className="size-3.5" />
+                                                            ) : (
+                                                                <Plus className="size-3.5" />
                                                             )}
-                                                        >
-                                                            <Eye className="size-3.5" />
-                                                            Detalle
-                                                        </Link>
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-7 px-2 text-[11px]"
-                                                        asChild
-                                                    >
-                                                        <a
-                                                            href={
-                                                                inv.pdf_a4_url
+                                                        </Button>
+                                                    </td>
+                                                    <td className="px-3 py-2.5">
+                                                        <div className="flex flex-wrap items-center gap-1.5">
+                                                            <span className="font-mono text-sm font-bold">
+                                                                {
+                                                                    inv.full_number
+                                                                }
+                                                            </span>
+                                                            <Badge variant="outline">
+                                                                {
+                                                                    INVOICE_ORIGIN_LABELS[
+                                                                        inv
+                                                                            .origin
+                                                                    ]
+                                                                }
+                                                            </Badge>
+                                                        </div>
+                                                        <p className="text-[11px] text-muted-foreground">
+                                                            {
+                                                                DOCUMENT_SERIES_TYPE_LABELS[
+                                                                    inv
+                                                                        .document_type
+                                                                ]
                                                             }
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            aria-label={`PDF A4 de ${inv.full_number}`}
-                                                        >
-                                                            <Printer className="size-3.5" />
-                                                            A4
-                                                        </a>
-                                                    </Button>
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="sm"
-                                                        className="h-7 px-2 text-[11px]"
-                                                        asChild
-                                                    >
-                                                        <a
-                                                            href={
-                                                                inv.pdf_80mm_url
+                                                        </p>
+                                                        <p className="font-mono text-[11px] text-muted-foreground">
+                                                            {inv.branch_code} ·{' '}
+                                                            {inv.issued_at}
+                                                        </p>
+                                                    </td>
+
+                                                    <td className="px-3 py-2.5">
+                                                        <p className="font-medium text-foreground">
+                                                            {inv.client_name}
+                                                        </p>
+                                                        <p className="font-mono text-[11px] text-muted-foreground">
+                                                            {
+                                                                DOCUMENT_TYPE_LABELS[
+                                                                    inv
+                                                                        .client_document_type
+                                                                ]
+                                                            }{' '}
+                                                            {
+                                                                inv.client_document_number
                                                             }
-                                                            target="_blank"
-                                                            rel="noopener noreferrer"
-                                                            aria-label={`Ticket 80 mm de ${inv.full_number}`}
+                                                        </p>
+                                                        {inv.service_order_code && (
+                                                            <p className="font-mono text-[11px] text-primary">
+                                                                Orden:{' '}
+                                                                {
+                                                                    inv.service_order_code
+                                                                }
+                                                                {inv.vehicle_plate
+                                                                    ? ` (${inv.vehicle_plate})`
+                                                                    : ''}
+                                                            </p>
+                                                        )}
+                                                    </td>
+
+                                                    <td className="px-3 py-2.5">
+                                                        <div className="flex flex-wrap gap-1">
+                                                            <Badge
+                                                                variant={commercialStatusVariant(
+                                                                    inv.status,
+                                                                )}
+                                                            >
+                                                                {
+                                                                    INVOICE_STATUS_LABELS[
+                                                                        inv
+                                                                            .status
+                                                                    ]
+                                                                }
+                                                            </Badge>
+                                                            <Badge
+                                                                variant={paymentStatusVariant(
+                                                                    inv.payment_status,
+                                                                )}
+                                                            >
+                                                                {
+                                                                    INVOICE_PAYMENT_STATUS_LABELS[
+                                                                        inv
+                                                                            .payment_status
+                                                                    ]
+                                                                }
+                                                            </Badge>
+                                                            <Badge variant="secondary">
+                                                                {
+                                                                    INVOICE_ELECTRONIC_STATUS_LABELS[
+                                                                        inv
+                                                                            .electronic_status
+                                                                    ]
+                                                                }
+                                                            </Badge>
+                                                            {inv.credit_badge && (
+                                                                <Badge
+                                                                    variant={
+                                                                        inv.is_overdue
+                                                                            ? 'destructive'
+                                                                            : 'warning'
+                                                                    }
+                                                                    className="font-mono"
+                                                                >
+                                                                    {
+                                                                        inv.credit_badge
+                                                                    }
+                                                                </Badge>
+                                                            )}
+                                                        </div>
+                                                    </td>
+
+                                                    <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap">
+                                                        <p className="font-bold text-foreground">
+                                                            {formatMoney(
+                                                                inv.total,
+                                                                inv.currency_symbol,
+                                                            )}
+                                                        </p>
+                                                        <p className="text-[11px] text-muted-foreground">
+                                                            Saldo:{' '}
+                                                            {formatMoney(
+                                                                inv.balance_due,
+                                                                inv.currency_symbol,
+                                                            )}
+                                                        </p>
+                                                    </td>
+
+                                                    {canViewCosts && (
+                                                        <td className="px-3 py-2.5 text-right font-mono whitespace-nowrap text-muted-foreground">
+                                                            {inv.internal_cost_total !==
+                                                            undefined
+                                                                ? formatMoney(
+                                                                      inv.internal_cost_total,
+                                                                      inv.currency_symbol,
+                                                                  )
+                                                                : '—'}
+                                                        </td>
+                                                    )}
+
+                                                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                                        <div className="inline-flex items-center gap-1">
+                                                            <Button
+                                                                variant="outline"
+                                                                size="sm"
+                                                                className="h-7 px-2 text-[11px]"
+                                                                asChild
+                                                            >
+                                                                <Link
+                                                                    href={invoicesShow.url(
+                                                                        inv.id,
+                                                                    )}
+                                                                >
+                                                                    <Eye className="size-3.5" />
+                                                                    Detalle
+                                                                </Link>
+                                                            </Button>
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                className="h-7 px-2 text-[11px]"
+                                                                asChild
+                                                            >
+                                                                <a
+                                                                    href={
+                                                                        inv.pdf_a4_url
+                                                                    }
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                >
+                                                                    <Printer className="size-3.5" />
+                                                                    A4
+                                                                </a>
+                                                            </Button>
+                                                            <Button
+                                                                variant="ghost"
+                                                                size="sm"
+                                                                className="h-7 px-2 text-[11px]"
+                                                                asChild
+                                                            >
+                                                                <a
+                                                                    href={
+                                                                        inv.pdf_80mm_url
+                                                                    }
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                >
+                                                                    <Receipt className="size-3.5" />
+                                                                    80 mm
+                                                                </a>
+                                                            </Button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+
+                                                {isExpanded && (
+                                                    <tr className="bg-muted/25">
+                                                        <td
+                                                            colSpan={colSpan}
+                                                            className="px-4 py-3"
                                                         >
-                                                            <Receipt className="size-3.5" />
-                                                            80 mm
-                                                        </a>
-                                                    </Button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))
+                                                            <div className="grid gap-4 md:grid-cols-2">
+                                                                <div className="space-y-1.5">
+                                                                    <p className="text-[11px] font-semibold text-muted-foreground uppercase">
+                                                                        Ítems
+                                                                        emitidos
+                                                                        (
+                                                                        {
+                                                                            inv
+                                                                                .items_preview
+                                                                                .length
+                                                                        }
+                                                                        ) ·
+                                                                        Condición:{' '}
+                                                                        {
+                                                                            PAYMENT_CONDITION_LABELS[
+                                                                                inv
+                                                                                    .payment_condition
+                                                                            ]
+                                                                        }
+                                                                    </p>
+                                                                    <ul className="space-y-1 rounded-md border bg-card p-2 text-[11px]">
+                                                                        {inv.items_preview.map(
+                                                                            (
+                                                                                line,
+                                                                            ) => (
+                                                                                <li
+                                                                                    key={
+                                                                                        line.id
+                                                                                    }
+                                                                                    className="flex items-center justify-between gap-2"
+                                                                                >
+                                                                                    <span>
+                                                                                        <span className="font-mono font-semibold">
+                                                                                            {formatQuantity(
+                                                                                                line.quantity,
+                                                                                            )}{' '}
+                                                                                            {
+                                                                                                line.sunat_unit_code
+                                                                                            }
+                                                                                        </span>{' '}
+                                                                                        —{' '}
+                                                                                        {
+                                                                                            line.description
+                                                                                        }
+                                                                                    </span>
+                                                                                    <span className="font-mono font-semibold">
+                                                                                        {formatMoney(
+                                                                                            line.line_total,
+                                                                                            inv.currency_symbol,
+                                                                                        )}
+                                                                                    </span>
+                                                                                </li>
+                                                                            ),
+                                                                        )}
+                                                                    </ul>
+                                                                </div>
+
+                                                                <div className="space-y-1.5">
+                                                                    <p className="text-[11px] font-semibold text-muted-foreground uppercase">
+                                                                        Pagos
+                                                                        imputados
+                                                                        (
+                                                                        {
+                                                                            inv
+                                                                                .payments_preview
+                                                                                .length
+                                                                        }
+                                                                        ) ·
+                                                                        Abonado:{' '}
+                                                                        {formatMoney(
+                                                                            inv.paid_amount,
+                                                                            inv.currency_symbol,
+                                                                        )}
+                                                                        {inv.returns_count >
+                                                                        0
+                                                                            ? ` · Devuelto: ${formatMoney(inv.returned_total, inv.currency_symbol)}`
+                                                                            : ''}
+                                                                    </p>
+                                                                    <div className="rounded-md border bg-card p-2 text-[11px]">
+                                                                        {inv
+                                                                            .payments_preview
+                                                                            .length ===
+                                                                        0 ? (
+                                                                            <p className="text-muted-foreground">
+                                                                                Sin
+                                                                                pagos
+                                                                                imputados
+                                                                                aún.
+                                                                            </p>
+                                                                        ) : (
+                                                                            <ul className="space-y-1">
+                                                                                {inv.payments_preview.map(
+                                                                                    (
+                                                                                        p,
+                                                                                    ) => (
+                                                                                        <li
+                                                                                            key={
+                                                                                                p.id
+                                                                                            }
+                                                                                            className="flex items-center justify-between gap-2"
+                                                                                        >
+                                                                                            <span>
+                                                                                                <span className="font-mono font-semibold">
+                                                                                                    {
+                                                                                                        p.payment_code
+                                                                                                    }
+                                                                                                </span>{' '}
+                                                                                                ·{' '}
+                                                                                                {
+                                                                                                    PAYMENT_METHOD_LABELS[
+                                                                                                        p
+                                                                                                            .payment_method
+                                                                                                    ]
+                                                                                                }{' '}
+                                                                                                (
+                                                                                                {
+                                                                                                    PAYMENT_STATUS_LABELS[
+                                                                                                        p
+                                                                                                            .payment_status
+                                                                                                    ]
+                                                                                                }
+                                                                                                )
+                                                                                                ·{' '}
+                                                                                                {
+                                                                                                    p.allocated_at
+                                                                                                }
+                                                                                            </span>
+                                                                                            <span className="font-mono font-semibold">
+                                                                                                {formatMoney(
+                                                                                                    p.amount,
+                                                                                                    inv.currency_symbol,
+                                                                                                )}
+                                                                                            </span>
+                                                                                        </li>
+                                                                                    ),
+                                                                                )}
+                                                                            </ul>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </Fragment>
+                                        );
+                                    })
                                 )}
                             </tbody>
                         </table>

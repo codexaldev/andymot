@@ -4,11 +4,209 @@ import type {
     TaxAffectationCode,
 } from './catalog';
 import type { CurrencyCodeValue, TaxRegimeCode } from './company';
+import type { PaymentConditionCode } from './inventory';
 import type {
     ServiceOrderItemTypeCode,
     ServiceOrderServiceTypeCode,
 } from './service-order';
 import type { DocumentTypeCode } from './workshop';
+
+export type InvoiceOriginCode = 'workshop' | 'pos';
+
+export type PaymentMethodCode =
+    | 'cash'
+    | 'yape'
+    | 'plin'
+    | 'bank_transfer'
+    | 'card';
+
+export type PaymentDirectionCode = 'in' | 'out';
+
+export type PaymentTargetTypeCode =
+    | 'customer_receipt'
+    | 'supplier_payment'
+    | 'customer_refund';
+
+export type PaymentStatusCode = 'active' | 'voided';
+
+export type YapeAccountProviderCode = 'yape' | 'plin';
+
+export type BankItem = {
+    id: number;
+    code: string;
+    name: string;
+    short_name: string;
+    account_number: string;
+    cci: string;
+    account_holder: string;
+    currency_code: CurrencyCodeValue;
+    is_active: boolean;
+};
+
+export type BankOption = {
+    id: number;
+    code: string;
+    short_name: string;
+    account_number?: string;
+    currency_code: CurrencyCodeValue;
+};
+
+export type YapeAccountItem = {
+    id: number;
+    provider: YapeAccountProviderCode;
+    alias: string;
+    phone_number: string;
+    holder_name: string;
+    is_active: boolean;
+};
+
+export type YapeAccountOption = {
+    id: number;
+    provider: YapeAccountProviderCode;
+    alias: string;
+    phone_number: string;
+};
+
+export type PaymentTermItem = {
+    id: number;
+    code: string;
+    name: string;
+    days: number;
+    is_default: boolean;
+    is_active: boolean;
+};
+
+export type PaymentTermOption = {
+    id: number;
+    code: string;
+    name: string;
+    days: number;
+    is_default: boolean;
+};
+
+export type PosProductOption = {
+    id: number;
+    sku: string;
+    barcode: string | null;
+    name: string;
+    sunat_unit_code: SunatUnitCodeValue;
+    tax_affectation: TaxAffectationCode;
+    is_fractional: boolean;
+    effective_price: string;
+    available_stock: string;
+    physical_stock: string;
+    exact_barcode_match: boolean;
+};
+
+export type PaymentAllocationPreview = {
+    id: number;
+    invoice_id?: number | null;
+    purchase_id?: number | null;
+    document_number?: string;
+    payment_id?: number;
+    payment_code?: string;
+    payment_method?: PaymentMethodCode;
+    payment_status?: PaymentStatusCode;
+    reference_number?: string;
+    account_label?: string;
+    amount: string;
+    allocated_at: string;
+    notes?: string;
+};
+
+export type PaymentListItem = {
+    id: number;
+    branch_code: string;
+    branch_name: string;
+    payment_code: string;
+    direction: PaymentDirectionCode;
+    target_type: PaymentTargetTypeCode;
+    payment_method: PaymentMethodCode;
+    status: PaymentStatusCode;
+    currency_code: CurrencyCodeValue;
+    currency_symbol: string;
+    exchange_rate: string;
+    amount: string;
+    amount_pen: string;
+    allocated_amount: string;
+    unallocated_amount: string;
+    reference_number: string;
+    paid_at: string;
+    party_name: string;
+    party_document: string;
+    client_id: number | null;
+    service_order_id: number | null;
+    service_order_code: string | null;
+    account_label: string;
+    recorder_name: string;
+    voider_name: string | null;
+    voided_at: string | null;
+    void_reason: string | null;
+    notes: string;
+    allocations: PaymentAllocationPreview[];
+};
+
+export type InvoiceReturnSummary = {
+    id: number;
+    return_code: string;
+    total_amount: string;
+    credit_applied_amount: string;
+    refund_amount: string;
+    refund_payment_code: string | null;
+    reason: string;
+    returner_name: string;
+    returned_at: string;
+    items_count: number;
+};
+
+export type ReceivableRow = {
+    id: number;
+    branch_code: string;
+    branch_name: string;
+    full_number: string;
+    origin: InvoiceOriginCode;
+    document_type: DocumentSeriesTypeCode;
+    payment_condition: PaymentConditionCode;
+    payment_term_name: string | null;
+    due_date: string | null;
+    credit_badge: string | null;
+    is_overdue: boolean;
+    days_overdue: number;
+    is_due_soon: boolean;
+    client_id: number;
+    client_name: string;
+    client_document_number: string;
+    service_order_code: string | null;
+    currency_symbol: string;
+    total: string;
+    paid_amount: string;
+    returned_total: string;
+    balance_due: string;
+    payment_status: InvoicePaymentStatusCode;
+    issued_at: string;
+    show_url: string;
+};
+
+export type PayableRow = {
+    id: number;
+    branch_code: string;
+    branch_name: string;
+    supplier_id: number;
+    supplier_ruc: string;
+    supplier_name: string;
+    full_document_number: string;
+    document_type: string;
+    payment_condition: PaymentConditionCode;
+    issued_at: string;
+    due_date: string | null;
+    is_overdue: boolean;
+    days_overdue: number;
+    total_pen: string;
+    returned_total_pen: string;
+    paid_amount_pen: string;
+    balance_due_pen: string;
+    payment_status: InvoicePaymentStatusCode;
+};
 
 export type InvoiceStatusCode = 'draft' | 'issued' | 'cancelled';
 
@@ -52,17 +250,27 @@ export type InvoiceListItem = {
     branch_id: number;
     branch_code: string;
     branch_name: string;
+    origin: InvoiceOriginCode;
     full_number: string;
+    series: string;
     document_type: DocumentSeriesTypeCode;
     status: InvoiceStatusCode;
     payment_status: InvoicePaymentStatusCode;
     electronic_status: InvoiceElectronicStatusCode;
+    payment_condition: PaymentConditionCode;
+    payment_term_name: string | null;
+    due_date: string | null;
+    credit_badge: string | null;
+    is_overdue: boolean;
+    days_overdue: number;
+    client_id: number;
     client_document_type: DocumentTypeCode;
     client_document_number: string;
     client_name: string;
     currency_symbol: string;
     total: string;
     paid_amount: string;
+    returned_total: string;
     balance_due: string;
     internal_cost_total?: string;
     service_order_id: number | null;
@@ -72,6 +280,25 @@ export type InvoiceListItem = {
     issued_at: string;
     pdf_a4_url: string;
     pdf_80mm_url: string;
+    items_preview: Array<{
+        id: number;
+        code: string | null;
+        description: string;
+        quantity: string;
+        sunat_unit_code: SunatUnitCodeValue;
+        unit_price: string;
+        line_total: string;
+    }>;
+    payments_preview: Array<{
+        id: number;
+        payment_code: string;
+        payment_method: PaymentMethodCode;
+        payment_status: PaymentStatusCode;
+        reference_number: string;
+        amount: string;
+        allocated_at: string;
+    }>;
+    returns_count: number;
 };
 
 export type InvoiceItemDetail = {
@@ -82,6 +309,8 @@ export type InvoiceItemDetail = {
     sunat_unit_code: SunatUnitCodeValue;
     tax_affectation: TaxAffectationCode;
     quantity: string;
+    returned_quantity: string;
+    returnable_quantity: string;
     unit_price: string;
     unit_base: string;
     discount_percent: string;
@@ -100,6 +329,7 @@ export type InvoiceDetail = {
     branch_id: number;
     branch_code: string;
     branch_name: string;
+    origin: InvoiceOriginCode;
     full_number: string;
     series: string;
     correlative: number;
@@ -107,11 +337,18 @@ export type InvoiceDetail = {
     status: InvoiceStatusCode;
     payment_status: InvoicePaymentStatusCode;
     electronic_status: InvoiceElectronicStatusCode;
+    payment_condition: PaymentConditionCode;
+    payment_term_name: string | null;
+    due_date: string | null;
+    credit_badge: string | null;
+    is_overdue: boolean;
+    days_overdue: number;
     tax_regime_snapshot: TaxRegimeCode;
     discriminates_igv: boolean;
     currency_code: CurrencyCodeValue;
     currency_symbol: string;
     tax_rate_percent: string;
+    client_id: number;
     client_document_type: DocumentTypeCode;
     client_document_number: string;
     client_name: string;
@@ -125,6 +362,9 @@ export type InvoiceDetail = {
     total: string;
     internal_cost_total?: string;
     paid_amount: string;
+    returned_total: string;
+    credit_applied_total: string;
+    refunded_total: string;
     balance_due: string;
     issuer_name: string;
     issued_at: string;
@@ -138,6 +378,8 @@ export type InvoiceDetail = {
         vehicle_label: string;
     } | null;
     items: InvoiceItemDetail[];
+    allocations: PaymentAllocationPreview[];
+    returns: InvoiceReturnSummary[];
     pdf_a4_url: string;
     pdf_80mm_url: string;
 };

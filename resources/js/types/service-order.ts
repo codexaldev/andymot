@@ -7,7 +7,10 @@ import type {
     InvoiceElectronicStatusCode,
     InvoicePaymentStatusCode,
     InvoiceStatusCode,
+    PaymentMethodCode,
+    PaymentStatusCode,
 } from './billing';
+import type { PaymentConditionCode } from './inventory';
 import type {
     DocumentTypeCode,
     FuelTypeCode,
@@ -230,13 +233,29 @@ export type ServiceOrderActiveInvoice = {
     status: InvoiceStatusCode;
     payment_status: InvoicePaymentStatusCode;
     electronic_status: InvoiceElectronicStatusCode;
+    payment_condition: PaymentConditionCode;
+    due_date: string | null;
+    credit_badge: string | null;
     currency_symbol: string;
     total: string;
+    paid_amount: string;
     balance_due: string;
     issued_at: string;
     show_url: string;
     pdf_a4_url: string;
     pdf_80mm_url: string;
+};
+
+export type ServiceOrderAdvancePaymentItem = {
+    id: number;
+    payment_code: string;
+    payment_method: PaymentMethodCode;
+    status: PaymentStatusCode;
+    amount_pen: string;
+    allocated_amount: string;
+    unallocated_amount: string;
+    reference_number: string;
+    paid_at: string;
 };
 
 export type OrderCatalogProductOption = {
@@ -310,6 +329,8 @@ export type ServiceOrderDetail = {
     items: ServiceOrderItemDetail[];
     items_summary: ServiceOrderItemsSummary;
     active_invoice: ServiceOrderActiveInvoice | null;
+    advance_payments: ServiceOrderAdvancePaymentItem[];
+    active_advances_total: string;
 };
 
 export type VehicleTechnicalHistoryPartItem = {

@@ -10,10 +10,15 @@ import type {
     InspectionChecklistKey,
     InspectionItemStatusCode,
     InvoiceElectronicStatusCode,
+    InvoiceOriginCode,
     InvoicePaymentStatusCode,
     InvoiceStatusCode,
     MechanicSpecialtyCode,
     PaymentConditionCode,
+    PaymentDirectionCode,
+    PaymentMethodCode,
+    PaymentStatusCode,
+    PaymentTargetTypeCode,
     ProductOriginCode,
     PurchaseDocumentTypeCode,
     ServiceCategoryCode,
@@ -28,6 +33,7 @@ import type {
     TaxRegimeCode,
     UserRoleCode,
     WhatsappTemplateKey,
+    YapeAccountProviderCode,
 } from '@/types';
 
 export const TAX_REGIME_LABELS: Record<TaxRegimeCode, string> = {
@@ -371,6 +377,41 @@ export const INVOICE_ELECTRONIC_STATUS_LABELS: Record<
     voided: 'Comunicado de baja',
 };
 
+export const INVOICE_ORIGIN_LABELS: Record<InvoiceOriginCode, string> = {
+    workshop: 'Taller',
+    pos: 'POS Mostrador',
+};
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethodCode, string> = {
+    cash: 'Efectivo',
+    yape: 'Yape',
+    plin: 'Plin',
+    bank_transfer: 'Transferencia bancaria',
+    card: 'Tarjeta (POS)',
+};
+
+export const PAYMENT_DIRECTION_LABELS: Record<PaymentDirectionCode, string> = {
+    in: 'Ingreso',
+    out: 'Egreso',
+};
+
+export const PAYMENT_TARGET_TYPE_LABELS: Record<PaymentTargetTypeCode, string> =
+    {
+        customer_receipt: 'Cobro / Adelanto cliente',
+        supplier_payment: 'Abono a proveedor (CxP)',
+        customer_refund: 'Reembolso por devolución',
+    };
+
+export const PAYMENT_STATUS_LABELS: Record<PaymentStatusCode, string> = {
+    active: 'Vigente',
+    voided: 'Anulado',
+};
+
+export const YAPE_PROVIDER_LABELS: Record<YapeAccountProviderCode, string> = {
+    yape: 'Yape',
+    plin: 'Plin',
+};
+
 export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     auth: 'Autenticación',
     security: 'Seguridad / 2FA',
@@ -389,6 +430,10 @@ export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     purchases: 'Compras',
     service_orders: 'Órdenes de servicio (Taller)',
     invoices: 'Comprobantes y liquidaciones',
+    pos: 'Punto de Venta (POS)',
+    payments: 'Pagos e imputaciones',
+    payment_catalogs: 'Catálogos de medios de pago',
+    returns: 'Devoluciones internas',
     default: 'General',
 };
 
@@ -443,6 +488,21 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
     service_order_discount_applied: 'Descuento autorizado aplicado',
     service_order_discount_rejected: 'Descuento fuera de tope rechazado',
     invoice_issued: 'Comprobante emitido por liquidación',
+    bank_created: 'Cuenta bancaria registrada',
+    bank_updated: 'Cuenta bancaria actualizada',
+    yape_account_created: 'Cuenta Yape/Plin registrada',
+    yape_account_updated: 'Cuenta Yape/Plin actualizada',
+    payment_term_created: 'Condición de pago registrada',
+    payment_term_updated: 'Condición de pago actualizada',
+    pos_sale_created: 'Venta POS emitida',
+    pos_quote_created: 'Cotización POS emitida',
+    pos_discount_rejected: 'Descuento POS fuera de tope rechazado',
+    service_order_advance_recorded: 'Adelanto de orden registrado',
+    customer_payment_recorded: 'Cobro a cliente registrado',
+    supplier_payment_recorded: 'Abono a proveedor registrado',
+    payment_allocated: 'Pago imputado a comprobantes',
+    payment_voided: 'Pago anulado con motivo',
+    invoice_return_recorded: 'Devolución interna de cliente registrada',
 };
 
 export function getLabel<K extends string>(
