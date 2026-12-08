@@ -12,6 +12,7 @@ use App\Http\Requests\Billing\StoreCustomerPaymentRequest;
 use App\Http\Requests\Billing\StoreSupplierPaymentRequest;
 use App\Http\Requests\Billing\VoidPaymentRequest;
 use App\Models\Bank;
+use App\Models\CashRegister;
 use App\Models\Client;
 use App\Models\Invoice;
 use App\Models\Payment;
@@ -22,6 +23,7 @@ use App\Models\User;
 use App\Models\YapeAccount;
 use App\Services\Billing\InvoiceBalanceService;
 use App\Services\Billing\PaymentService;
+use App\Services\Cash\CashRegisterService;
 use App\Support\Branch\BranchContext;
 use App\Support\Math\DecimalCalculator;
 use Illuminate\Http\RedirectResponse;
@@ -34,6 +36,7 @@ final class PaymentController extends Controller
     public function __construct(
         private readonly PaymentService $paymentService,
         private readonly InvoiceBalanceService $balanceService,
+        private readonly CashRegisterService $cashRegisterService,
         private readonly BranchContext $branchContext,
         private readonly DecimalCalculator $calculator,
     ) {}
@@ -217,12 +220,21 @@ final class PaymentController extends Controller
                 'phone_number' => $a->phone_number,
             ])->values()->all();
 
+        $activeBranchId = $this->branchContext->branchId();
+        $openRegister = $activeBranchId !== null
+            ? $this->cashRegisterService->findOpenRegisterForBranch($activeBranchId)
+            : null;
+
         return Inertia::render('billing/payments', [
             'payments' => $paginator,
             'openInvoices' => $openInvoices,
             'clients' => $clients,
             'banks' => $banks,
             'yapeAccounts' => $yapeAccounts,
+            'openCashRegister' => $openRegister instanceof CashRegister ? [
+                'id' => $openRegister->id,
+                'register_code' => $openRegister->register_code,
+            ] : null,
             'canCreate' => $actor->can('create', Payment::class),
             'canVoid' => $actor->can('payments.void') && $isBranchScoped,
             'filters' => [

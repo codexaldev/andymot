@@ -70,6 +70,12 @@ final class RolesAndPermissionsSeeder extends Seeder
         'payables.view',
         'payables.pay',
         'returns.create',
+        'cash_registers.view',
+        'cash_registers.open',
+        'cash_registers.manage_movements',
+        'cash_registers.close',
+        'imports.execute',
+        'backups.manage',
     ];
 
     public function run(): void
@@ -138,6 +144,11 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'payables.view',
                 'payables.pay',
                 'returns.create',
+                'cash_registers.view',
+                'cash_registers.open',
+                'cash_registers.manage_movements',
+                'cash_registers.close',
+                'imports.execute',
             ],
             // Operator intentionally lacks costs.view, purchases.*, employees.manage, payments.void, payables.*, returns.create, and catalog/inventory write permissions (R-RBAC-03 / CA-04-01).
             UserRole::Operator->value => [
@@ -164,6 +175,10 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'payments.view',
                 'payments.create',
                 'receivables.view',
+                'cash_registers.view',
+                'cash_registers.open',
+                'cash_registers.manage_movements',
+                'cash_registers.close',
             ],
             UserRole::Accountant->value => [
                 'branches.switch',
@@ -186,6 +201,7 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'payments.view',
                 'receivables.view',
                 'payables.view',
+                'cash_registers.view',
             ],
         ];
 

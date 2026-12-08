@@ -6,6 +6,7 @@ namespace App\Enums;
 
 enum StockMovementType: string
 {
+    case OpeningBalance = 'opening_balance';
     case PurchaseIn = 'purchase_in';
     case DirectIn = 'direct_in';
     case DirectOut = 'direct_out';
@@ -30,7 +31,7 @@ enum StockMovementType: string
     public function isInbound(): bool
     {
         return match ($this) {
-            self::PurchaseIn, self::DirectIn, self::CustomerReturnIn, self::AdjustmentIn => true,
+            self::OpeningBalance, self::PurchaseIn, self::DirectIn, self::CustomerReturnIn, self::AdjustmentIn => true,
             default => false,
         };
     }

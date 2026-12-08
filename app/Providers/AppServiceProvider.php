@@ -8,6 +8,7 @@ use App\Contracts\DocumentLookupProvider;
 use App\Models\Bank;
 use App\Models\Branch;
 use App\Models\BranchStock;
+use App\Models\CashRegister;
 use App\Models\Client;
 use App\Models\CompanySetting;
 use App\Models\DocumentSeries;
@@ -27,6 +28,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\YapeAccount;
 use App\Policies\BranchPolicy;
+use App\Policies\CashRegisterPolicy;
 use App\Policies\ClientPolicy;
 use App\Policies\CompanySettingPolicy;
 use App\Policies\DocumentSeriesPolicy;
@@ -120,12 +122,14 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(PaymentTerm::class, PaymentCatalogPolicy::class);
         Gate::policy(Payment::class, PaymentPolicy::class);
         Gate::policy(InvoiceReturn::class, ReturnPolicy::class);
+        Gate::policy(CashRegister::class, CashRegisterPolicy::class);
 
         Gate::define('manage-company-settings', static fn (User $user): bool => $user->is_active && $user->can('company.manage'));
         Gate::define('manage-tax-rates', static fn (User $user): bool => $user->is_active && $user->can('tax_rates.manage'));
         Gate::define('manage-branches', static fn (User $user): bool => $user->is_active && $user->can('branches.manage'));
         Gate::define('view-audit-log', static fn (User $user): bool => $user->is_active && $user->can('audit.view'));
         Gate::define('view-fiscal', static fn (User $user): bool => $user->is_active && $user->can('fiscal.view'));
+        Gate::define('manage-backups', static fn (User $user): bool => $user->is_active && $user->can('backups.manage'));
     }
 
     protected function configureAuditListeners(): void

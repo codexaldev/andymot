@@ -85,7 +85,7 @@ final readonly class InventoryService
                 'user_id' => $actor?->id,
                 'notes' => $this->nullableTrim($notes),
             ]);
-        });
+        }, attempts: 5);
     }
 
     /**
@@ -249,6 +249,74 @@ final readonly class InventoryService
                 'user_id' => $actor?->id,
                 'notes' => $this->nullableTrim($notes) ?? "Liquidación de reserva #{$reservation->id}.",
             ]);
+        });
+    }
+
+    /**
+     * Records an initial inventory opening balance movement recalculating branch CPP (CA-08B-02 / R-INV-04).
+     */
+    public function openingBalance(
+        int $branchId,
+        int $productId,
+        string $quantity,
+        string $unitCost,
+        ?User $actor = null,
+        ?string $referenceType = 'csv_import',
+        ?int $referenceId = null,
+        ?CarbonInterface $movementDate = null,
+        ?CarbonInterface $documentDate = null,
+        ?string $notes = null,
+        ?string $minStock = null,
+        ?string $binLocation = null,
+    ): StockMovement {
+        return DB::transaction(function () use (
+            $branchId,
+            $productId,
+            $quantity,
+            $unitCost,
+            $actor,
+            $referenceType,
+            $referenceId,
+            $movementDate,
+            $documentDate,
+            $notes,
+            $minStock,
+            $binLocation,
+        ): StockMovement {
+            $movement = $this->recordValuedInbound(
+                branchId: $branchId,
+                productId: $productId,
+                movementType: StockMovementType::OpeningBalance,
+                quantity: $quantity,
+                unitCost: $unitCost,
+                referenceType: $referenceType,
+                referenceId: $referenceId,
+                actor: $actor,
+                movementDate: $movementDate,
+                documentDate: $documentDate,
+                notes: $notes ?? 'Saldo inicial de inventario (importación CSV).',
+            );
+
+            if ($minStock !== null || ($binLocation !== null && trim($binLocation) !== '')) {
+                $stock = BranchStock::query()
+                    ->withoutBranchScope()
+                    ->where('branch_id', $branchId)
+                    ->where('product_id', $productId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($stock instanceof BranchStock) {
+                    if ($minStock !== null) {
+                        $stock->min_stock = $this->normalizeNonNegativeCost($minStock);
+                    }
+                    if ($binLocation !== null && trim($binLocation) !== '') {
+                        $stock->bin_location = trim($binLocation);
+                    }
+                    $stock->save();
+                }
+            }
+
+            return $movement;
         });
     }
 
@@ -827,6 +895,17 @@ final readonly class InventoryService
 
     private function lockOrCreateBranchStock(int $branchId, Product $product): BranchStock
     {
+        $existing = BranchStock::query()
+            ->withoutBranchScope()
+            ->where('branch_id', $branchId)
+            ->where('product_id', $product->id)
+            ->lockForUpdate()
+            ->first();
+
+        if ($existing instanceof BranchStock) {
+            return $existing;
+        }
+
         $now = now();
 
         DB::table('branch_stocks')->insertOrIgnore([

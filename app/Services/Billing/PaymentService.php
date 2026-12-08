@@ -23,6 +23,7 @@ use App\Models\Supplier;
 use App\Models\User;
 use App\Models\YapeAccount;
 use App\Services\AuditLogger;
+use App\Services\Cash\CashRegisterService;
 use App\Support\Branch\BranchContext;
 use App\Support\Math\DecimalCalculator;
 use Carbon\CarbonImmutable;
@@ -44,6 +45,7 @@ final readonly class PaymentService
     public function __construct(
         private BranchContext $branchContext,
         private InvoiceBalanceService $balanceService,
+        private CashRegisterService $cashRegisterService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
     ) {}
@@ -216,6 +218,8 @@ final readonly class PaymentService
                 'notes' => $this->nullableTrim($data['notes'] ?? null),
             ]);
 
+            $this->cashRegisterService->recordPaymentCashMovement($actor, $payment);
+
             foreach ($validatedAllocations as $entry) {
                 PaymentAllocation::query()->create([
                     'branch_id' => $branchId,
@@ -362,6 +366,8 @@ final readonly class PaymentService
                 'recorded_by' => $actor->id,
                 'notes' => $this->nullableTrim($data['notes'] ?? null),
             ]);
+
+            $this->cashRegisterService->recordPaymentCashMovement($actor, $payment);
 
             foreach ($validatedAllocations as $entry) {
                 PaymentAllocation::query()->create([
@@ -603,7 +609,7 @@ final readonly class PaymentService
             'amount' => $refundAmountPen,
         ]);
 
-        return Payment::query()->create([
+        $payment = Payment::query()->create([
             'branch_id' => $branchId,
             'payment_code' => $this->generatePaymentCode($branchId),
             'direction' => PaymentDirection::Out,
@@ -624,6 +630,10 @@ final readonly class PaymentService
             'recorded_by' => $actor->id,
             'notes' => $notes,
         ]);
+
+        $this->cashRegisterService->recordPaymentCashMovement($actor, $payment);
+
+        return $payment;
     }
 
     /**
@@ -656,6 +666,8 @@ final readonly class PaymentService
                     'payment' => 'Los egresos de reembolso vinculados a una devolución interna no pueden anularse directamente.',
                 ]);
             }
+
+            $this->cashRegisterService->recordPaymentVoidReversal($actor, $locked, $cleanReason);
 
             $locked->status = PaymentStatus::Voided;
             $locked->voided_by = $actor->id;

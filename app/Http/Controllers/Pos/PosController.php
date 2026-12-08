@@ -7,11 +7,13 @@ namespace App\Http\Controllers\Pos;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Pos\StorePosSaleRequest;
 use App\Models\Bank;
+use App\Models\CashRegister;
 use App\Models\Client;
 use App\Models\PaymentTerm;
 use App\Models\TaxRate;
 use App\Models\User;
 use App\Models\YapeAccount;
+use App\Services\Cash\CashRegisterService;
 use App\Services\CompanySettingsService;
 use App\Services\Pos\PosService;
 use App\Support\Branch\BranchContext;
@@ -27,6 +29,7 @@ final class PosController extends Controller
     public function __construct(
         private readonly PosService $posService,
         private readonly CompanySettingsService $companySettingsService,
+        private readonly CashRegisterService $cashRegisterService,
         private readonly BranchContext $branchContext,
         private readonly DecimalCalculator $calculator,
     ) {}
@@ -110,6 +113,9 @@ final class PosController extends Controller
         $defaultIgvRate = $defaultRate instanceof TaxRate ? $this->calculator->roundTotal($defaultRate->rate) : '18.00';
 
         $lastIssued = $request->session()->get('pos_last_invoice');
+        $openRegister = $branchId !== null
+            ? $this->cashRegisterService->findOpenRegisterForBranch($branchId)
+            : null;
 
         return Inertia::render('pos/index', [
             'initialProducts' => $initialProducts,
@@ -117,6 +123,10 @@ final class PosController extends Controller
             'banks' => $banks,
             'yapeAccounts' => $yapeAccounts,
             'paymentTerms' => $paymentTerms,
+            'openCashRegister' => $openRegister instanceof CashRegister ? [
+                'id' => $openRegister->id,
+                'register_code' => $openRegister->register_code,
+            ] : null,
             'canSubmit' => $isBranchScoped,
             'maxDiscountPercent' => $this->calculator->roundTotal($actor->maxDiscountPercent()),
             'taxContext' => [
