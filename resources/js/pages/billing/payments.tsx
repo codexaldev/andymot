@@ -1,8 +1,17 @@
 import { Link, router, useForm } from '@inertiajs/react';
-import { Ban, FilterX, Link2, Plus, Search, Wallet } from 'lucide-react';
+import {
+    AlertTriangle,
+    Ban,
+    FilterX,
+    Link2,
+    Plus,
+    Search,
+    Wallet,
+} from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { InputError } from '@/components/input-error';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -39,6 +48,7 @@ import {
     PAYMENT_STATUS_LABELS,
     PAYMENT_TARGET_TYPE_LABELS,
 } from '@/lib/labels';
+import { index as cashRegistersIndex } from '@/routes/cash-registers';
 import paymentsRoutes, {
     allocate as paymentsAllocate,
     index as paymentsIndex,
@@ -46,6 +56,7 @@ import paymentsRoutes, {
 import { store as paymentsCustomerStore } from '@/routes/payments/customer';
 import type {
     BankOption,
+    OpenCashRegisterBadge,
     PaymentListItem,
     PaymentMethodCode,
     YapeAccountOption,
@@ -76,6 +87,7 @@ type PaymentsPageProps = {
     clients: Array<{ id: number; document_number: string; full_name: string }>;
     banks: BankOption[];
     yapeAccounts: YapeAccountOption[];
+    openCashRegister: OpenCashRegisterBadge | null;
     canCreate: boolean;
     canVoid: boolean;
     filters: {
@@ -99,6 +111,7 @@ export default function PaymentsIndex({
     openInvoices,
     banks,
     yapeAccounts,
+    openCashRegister,
     canCreate,
     canVoid,
     filters,
@@ -276,6 +289,24 @@ export default function PaymentsIndex({
             title="Pagos, adelantos e imputaciones"
             subtitle="Registro inmutable de cobros, adelantos de órdenes, abonos CxP y anulaciones auditadas sin mutar comprobantes"
         >
+            {canCreate && !openCashRegister && (
+                <Alert variant="warning">
+                    <AlertTriangle />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span>
+                            Sin caja chica abierta en esta sucursal. Los cobros
+                            o egresos en <strong>Efectivo</strong> serán
+                            rechazados hasta abrir un turno de caja.
+                        </span>
+                        <Button variant="outline" size="sm" asChild>
+                            <Link href={cashRegistersIndex.url()}>
+                                Abrir caja chica
+                            </Link>
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
+
             <Card>
                 <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
                     <div>

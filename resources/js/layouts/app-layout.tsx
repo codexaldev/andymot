@@ -11,10 +11,12 @@ import {
     ClipboardPlus,
     Cog,
     ContactRound,
+    DatabaseBackup,
     Eye,
     FileCheck2,
     FileDigit,
     FileSpreadsheet,
+    FileUp,
     GitBranch,
     Globe,
     KeyRound,
@@ -32,6 +34,7 @@ import {
     Store,
     Truck,
     Users,
+    Vault,
     Wallet,
     Wrench,
     X,
@@ -61,9 +64,11 @@ import { dashboard, logout } from '@/routes';
 import { index as accountsPayableIndex } from '@/routes/accounts-payable';
 import { index as accountsReceivableIndex } from '@/routes/accounts-receivable';
 import { update as branchContextUpdate } from '@/routes/branch-context';
+import { index as cashRegistersIndex } from '@/routes/cash-registers';
 import { index as clientsIndex } from '@/routes/clients';
 import { index as employeesIndex } from '@/routes/employees';
 import { overview as fiscalOverview } from '@/routes/fiscal';
+import { index as importsIndex } from '@/routes/imports';
 import {
     index as inventoryIndex,
     kardex as inventoryKardex,
@@ -80,6 +85,7 @@ import {
 } from '@/routes/service-orders';
 import { index as servicesIndex } from '@/routes/services';
 import { index as auditLogIndex } from '@/routes/settings/audit-log';
+import { index as backupsIndex } from '@/routes/settings/backups';
 import { index as branchesIndex } from '@/routes/settings/branches';
 import { edit as companyEdit } from '@/routes/settings/company';
 import { index as documentSeriesIndex } from '@/routes/settings/document-series';
@@ -149,6 +155,12 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: paymentsIndex.url(),
             icon: Banknote,
             visible: auth.can.view_payments,
+        },
+        {
+            label: 'Caja chica',
+            href: cashRegistersIndex.url(),
+            icon: Vault,
+            visible: auth.can.view_cash_registers,
         },
         {
             label: 'Cuentas por cobrar',
@@ -223,6 +235,12 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             visible: auth.can.view_suppliers,
         },
         {
+            label: 'Importador CSV',
+            href: importsIndex.url(),
+            icon: FileUp,
+            visible: auth.can.execute_imports,
+        },
+        {
             label: 'Series documentales',
             href: documentSeriesIndex.url(),
             icon: FileDigit,
@@ -263,6 +281,12 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: auditLogIndex.url(),
             icon: ScrollText,
             visible: auth.can.view_audit_log,
+        },
+        {
+            label: 'Respaldos y continuidad',
+            href: backupsIndex.url(),
+            icon: DatabaseBackup,
+            visible: auth.can.manage_backups,
         },
         {
             label: 'Seguridad 2FA',

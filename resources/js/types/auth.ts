@@ -67,6 +67,12 @@ export type AuthPermissions = {
     view_payables: boolean;
     pay_payables: boolean;
     create_returns: boolean;
+    view_cash_registers: boolean;
+    open_cash_registers: boolean;
+    manage_cash_movements: boolean;
+    close_cash_registers: boolean;
+    execute_imports: boolean;
+    manage_backups: boolean;
 };
 
 export type Auth = {

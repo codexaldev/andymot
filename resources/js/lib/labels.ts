@@ -1,6 +1,9 @@
 import type {
     BranchContextModeCode,
+    CashMovementTypeCode,
+    CashRegisterStatusCode,
     CommissionTypeCode,
+    CsvImportEntityCode,
     CurrencyCodeValue,
     DocumentSeriesTypeCode,
     DocumentTypeCode,
@@ -194,6 +197,7 @@ export const DOCUMENT_SERIES_HINTS: Record<DocumentSeriesTypeCode, string> = {
 
 export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementTypeCode, string> =
     {
+        opening_balance: 'Saldo inicial (Importación)',
         purchase_in: 'Compra (Ingreso)',
         direct_in: 'Ingreso directo',
         direct_out: 'Salida directa',
@@ -412,6 +416,29 @@ export const YAPE_PROVIDER_LABELS: Record<YapeAccountProviderCode, string> = {
     plin: 'Plin',
 };
 
+export const CASH_REGISTER_STATUS_LABELS: Record<
+    CashRegisterStatusCode,
+    string
+> = {
+    open: 'Abierta',
+    closed: 'Cerrada',
+};
+
+export const CASH_MOVEMENT_TYPE_LABELS: Record<CashMovementTypeCode, string> = {
+    customer_cash_in: 'Cobro en efectivo (Automático)',
+    supplier_cash_out: 'Abono a proveedor (Automático)',
+    customer_refund_out: 'Reembolso por devolución (Automático)',
+    payment_void_reversal: 'Reversión por anulación de pago',
+    manual_in: 'Ingreso manual',
+    manual_out: 'Egreso manual',
+};
+
+export const CSV_IMPORT_ENTITY_LABELS: Record<CsvImportEntityCode, string> = {
+    clients: 'Clientes',
+    vehicles: 'Mototaxis Bajaj',
+    products: 'Repuestos (con stock inicial)',
+};
+
 export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     auth: 'Autenticación',
     security: 'Seguridad / 2FA',
@@ -434,6 +461,9 @@ export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     payments: 'Pagos e imputaciones',
     payment_catalogs: 'Catálogos de medios de pago',
     returns: 'Devoluciones internas',
+    cash_registers: 'Caja chica',
+    imports: 'Importador CSV',
+    backups: 'Respaldos y continuidad',
     default: 'General',
 };
 
@@ -503,6 +533,16 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
     payment_allocated: 'Pago imputado a comprobantes',
     payment_voided: 'Pago anulado con motivo',
     invoice_return_recorded: 'Devolución interna de cliente registrada',
+    cash_register_opened: 'Caja chica abierta',
+    cash_manual_in_recorded: 'Ingreso manual en caja registrado',
+    cash_manual_out_recorded: 'Egreso manual en caja registrado',
+    cash_register_closed: 'Caja chica cerrada (cuadrada)',
+    cash_register_closed_with_discrepancy:
+        'Caja chica cerrada con descuadre auditado',
+    csv_import_committed: 'Importación masiva CSV confirmada',
+    backup_completed: 'Respaldo completo generado',
+    backup_failed: 'Error en respaldo completo',
+    backups_cleaned: 'Limpieza de respaldos antiguos ejecutada',
 };
 
 export function getLabel<K extends string>(

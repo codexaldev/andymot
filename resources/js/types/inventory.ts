@@ -2,6 +2,7 @@ import type { CurrencyCodeValue } from './company';
 import type { SunatProductUnitCode, TaxAffectationCode } from './catalog';
 
 export type StockMovementTypeCode =
+    | 'opening_balance'
     | 'purchase_in'
     | 'direct_in'
     | 'direct_out'

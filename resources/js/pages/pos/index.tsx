@@ -1,5 +1,6 @@
 import { Link, router } from '@inertiajs/react';
 import {
+    AlertTriangle,
     Barcode,
     CheckCircle2,
     FileText,
@@ -45,10 +46,12 @@ import {
     PAYMENT_METHOD_LABELS,
     TAX_REGIME_LABELS,
 } from '@/lib/labels';
+import { index as cashRegistersIndex } from '@/routes/cash-registers';
 import { lookup as posLookup } from '@/routes/pos';
 import { store as posSalesStore } from '@/routes/pos/sales';
 import type {
     BankOption,
+    OpenCashRegisterBadge,
     PaymentConditionCode,
     PaymentMethodCode,
     PaymentTermOption,
@@ -64,6 +67,7 @@ type PosPageProps = {
     banks: BankOption[];
     yapeAccounts: YapeAccountOption[];
     paymentTerms: PaymentTermOption[];
+    openCashRegister: OpenCashRegisterBadge | null;
     canSubmit: boolean;
     maxDiscountPercent: string;
     taxContext: {
@@ -103,6 +107,7 @@ export default function PosIndex({
     banks,
     yapeAccounts,
     paymentTerms,
+    openCashRegister,
     canSubmit,
     maxDiscountPercent,
     taxContext,
@@ -336,6 +341,25 @@ export default function PosIndex({
             title="Punto de Venta (POS)"
             subtitle="Venta rápida de repuestos con escáner USB, control atómico de stock disponible y cobro inmediato"
         >
+            {canSubmit && !openCashRegister && (
+                <Alert variant="warning">
+                    <AlertTriangle />
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span>
+                            No hay una caja chica abierta en esta sucursal. Los
+                            cobros inmediatos en <strong>Efectivo</strong>{' '}
+                            estarán bloqueados hasta abrir caja (Yape, Plin,
+                            transferencia y tarjeta siguen disponibles).
+                        </span>
+                        <Button variant="outline" size="sm" asChild>
+                            <Link href={cashRegistersIndex.url()}>
+                                Ir a Caja chica
+                            </Link>
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
+
             {/* Last issued POS receipt quick actions */}
             {lastIssued && (
                 <Alert variant="success">
