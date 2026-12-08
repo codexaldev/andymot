@@ -56,6 +56,15 @@ final class ServiceOrderPolicy
         return $this->matchesBranchScope($user, $serviceOrder, allowGlobalRead: false);
     }
 
+    public function settle(User $user, ServiceOrder $serviceOrder): bool
+    {
+        if (! $user->is_active || ! $user->can('service_orders.settle')) {
+            return false;
+        }
+
+        return $this->matchesBranchScope($user, $serviceOrder, allowGlobalRead: false);
+    }
+
     private function matchesBranchScope(User $user, ServiceOrder $serviceOrder, bool $allowGlobalRead): bool
     {
         if ($user->branch_id !== null) {

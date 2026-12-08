@@ -10,6 +10,7 @@ enum StockMovementType: string
     case DirectIn = 'direct_in';
     case DirectOut = 'direct_out';
     case ReservationCommitOut = 'reservation_commit_out';
+    case WarrantyOut = 'warranty_out';
     case CustomerReturnIn = 'customer_return_in';
     case SupplierReturnOut = 'supplier_return_out';
     case AdjustmentIn = 'adjustment_in';

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\FuelLevel;
+use App\Enums\InvoiceStatus;
 use App\Enums\ServiceOrderPayerType;
 use App\Enums\ServiceOrderServiceType;
 use App\Enums\ServiceOrderStatus;
@@ -61,6 +62,9 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property-read ServiceOrderInspection|null $inspection
  * @property-read Collection<int, ServiceOrderInspectionPhoto> $photos
  * @property-read Collection<int, ServiceOrderStatusLog> $statusLogs
+ * @property-read Collection<int, ServiceOrderItem> $items
+ * @property-read Collection<int, Invoice> $invoices
+ * @property-read Invoice|null $activeInvoice
  */
 #[Fillable([
     'branch_id',
@@ -216,5 +220,29 @@ class ServiceOrder extends BranchScopedModel
     public function statusLogs(): HasMany
     {
         return $this->hasMany(ServiceOrderStatusLog::class)->orderByDesc('changed_at')->orderByDesc('id');
+    }
+
+    /**
+     * @return HasMany<ServiceOrderItem, $this>
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(ServiceOrderItem::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function invoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class)->orderByDesc('issued_at')->orderByDesc('id');
+    }
+
+    /**
+     * @return HasOne<Invoice, $this>
+     */
+    public function activeInvoice(): HasOne
+    {
+        return $this->hasOne(Invoice::class)->where('status', '!=', InvoiceStatus::Cancelled->value);
     }
 }
