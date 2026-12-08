@@ -8,6 +8,9 @@ use App\Enums\DocumentSeriesType;
 use App\Enums\ExteriorConditionTag;
 use App\Enums\FuelLevel;
 use App\Enums\InspectionItemStatus;
+use App\Enums\InvoiceStatus;
+use App\Enums\ServiceOrderItemApprovalStatus;
+use App\Enums\ServiceOrderItemType;
 use App\Enums\ServiceOrderPayerType;
 use App\Enums\ServiceOrderServiceType;
 use App\Enums\ServiceOrderStatus;
@@ -15,6 +18,7 @@ use App\Exceptions\ServiceOrderConflictException;
 use App\Exceptions\ServiceOrderException;
 use App\Models\Client;
 use App\Models\Employee;
+use App\Models\Invoice;
 use App\Models\ServiceOrder;
 use App\Models\ServiceOrderInspection;
 use App\Models\ServiceOrderStatusLog;
@@ -40,6 +44,7 @@ final readonly class ServiceOrderService
         private DocumentNumberGenerator $documentNumberGenerator,
         private ServiceOrderStateMachine $stateMachine,
         private ServiceOrderPhotoService $photoService,
+        private ServiceOrderItemService $itemService,
         private AuditLogger $auditLogger,
     ) {}
 
@@ -558,6 +563,21 @@ final readonly class ServiceOrderService
                 ]);
             }
 
+            // Prevent cancelling an order that already has an active issued invoice.
+            if ($toStatus === ServiceOrderStatus::Cancelled) {
+                $hasActiveInvoice = Invoice::query()
+                    ->withoutBranchScope()
+                    ->where('service_order_id', $locked->id)
+                    ->where('status', '!=', InvoiceStatus::Cancelled->value)
+                    ->exists();
+
+                if ($hasActiveInvoice) {
+                    throw ValidationException::withMessages([
+                        'to_status' => 'No se puede anular una orden que ya tiene un comprobante emitido activo.',
+                    ]);
+                }
+            }
+
             $transitionTime = now();
 
             $locked->status = $toStatus;
@@ -576,6 +596,20 @@ final readonly class ServiceOrderService
             }
 
             $locked->save();
+
+            // Quote -> Received: atomically reserve all approved part_stock items (CA-07-01).
+            if ($fromStatus === ServiceOrderStatus::Quote && $toStatus === ServiceOrderStatus::Received) {
+                $this->itemService->reserveApprovedPartsForActivatedOrder($actor, $locked);
+            }
+
+            // Cancelled / Withdrawn / Rejected: atomically release 100% of active stock reservations (CA-07-02).
+            if (in_array($toStatus, [ServiceOrderStatus::Cancelled, ServiceOrderStatus::WithdrawnUnfinished, ServiceOrderStatus::Rejected], true)) {
+                $this->itemService->releaseAllActiveReservations(
+                    actor: $actor,
+                    lockedOrder: $locked,
+                    reason: "Liberación automática por paso de orden {$locked->order_code} a {$toStatus->value}.",
+                );
+            }
 
             ServiceOrderStatusLog::query()->create([
                 'branch_id' => $locked->branch_id,
@@ -624,7 +658,8 @@ final readonly class ServiceOrderService
      *     reported_issue: string,
      *     diagnosis_notes: string,
      *     mechanic_name: ?string,
-     *     parts_summary: list<string>
+     *     parts_summary: list<array{description: string, quantity: string, unit_code: string, item_type: string}>,
+     *     labor_summary: list<array{description: string, mechanic_name: ?string}>
      * }>
      */
     public function technicalHistoryForVehicle(
@@ -645,6 +680,28 @@ final readonly class ServiceOrderService
                     'leadEmployee' => static function ($employeeQuery): void {
                         $employeeQuery->withoutBranchScope()->select(['id', 'branch_id', 'full_name']);
                     },
+                    'items' => static function ($itemsQuery): void {
+                        $itemsQuery
+                            ->withoutBranchScope()
+                            ->where('approval_status', ServiceOrderItemApprovalStatus::Approved->value)
+                            ->with([
+                                'employee' => static function ($empQuery): void {
+                                    $empQuery->withoutBranchScope()->select(['id', 'branch_id', 'full_name']);
+                                },
+                            ])
+                            ->select([
+                                'id',
+                                'branch_id',
+                                'service_order_id',
+                                'item_type',
+                                'approval_status',
+                                'employee_id',
+                                'description',
+                                'sunat_unit_code',
+                                'quantity',
+                                'sort_order',
+                            ]);
+                    },
                 ])
                 ->orderByDesc('received_at')
                 ->orderByDesc('id')
@@ -652,6 +709,25 @@ final readonly class ServiceOrderService
                 ->get()
                 ->map(static function (ServiceOrder $order) use ($timezone, $canViewOrders, $activeBranchId, $isGlobalView): array {
                     $isSameBranch = $activeBranchId !== null && $order->branch_id === $activeBranchId;
+
+                    $partsSummary = [];
+                    $laborSummary = [];
+
+                    foreach ($order->items as $item) {
+                        if ($item->item_type->isPartForHistory()) {
+                            $partsSummary[] = [
+                                'description' => $item->description,
+                                'quantity' => $item->quantity,
+                                'unit_code' => $item->sunat_unit_code->value,
+                                'item_type' => $item->item_type->value,
+                            ];
+                        } elseif ($item->item_type === ServiceOrderItemType::Labor) {
+                            $laborSummary[] = [
+                                'description' => $item->description,
+                                'mechanic_name' => $item->employee?->full_name,
+                            ];
+                        }
+                    }
 
                     return [
                         'id' => $order->id,
@@ -667,7 +743,8 @@ final readonly class ServiceOrderService
                         'reported_issue' => $order->reported_issue,
                         'diagnosis_notes' => $order->diagnosis_notes ?? '',
                         'mechanic_name' => $order->leadEmployee?->full_name,
-                        'parts_summary' => [],
+                        'parts_summary' => $partsSummary,
+                        'labor_summary' => $laborSummary,
                     ];
                 })
                 ->all(),

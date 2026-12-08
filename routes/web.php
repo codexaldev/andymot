@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Billing\InvoiceController;
 use App\Http\Controllers\BranchContextController;
 use App\Http\Controllers\Catalog\ProductCategoryController;
 use App\Http\Controllers\Catalog\ProductController;
@@ -25,7 +26,9 @@ use App\Http\Controllers\Settings\TwoFactorController;
 use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Suppliers\SupplierController;
 use App\Http\Controllers\Workshop\EmployeeController;
+use App\Http\Controllers\Workshop\MaintenanceKitController;
 use App\Http\Controllers\Workshop\ServiceOrderController;
+use App\Http\Controllers\Workshop\ServiceOrderItemController;
 use App\Http\Controllers\Workshop\ServiceOrderPhotoController;
 use App\Http\Controllers\Workshop\VehicleController;
 use Illuminate\Http\RedirectResponse;
@@ -118,6 +121,24 @@ Route::middleware(['auth', 'active'])->group(function (): void {
             Route::delete('/service-orders/{serviceOrder}/photos/{photo}', [ServiceOrderPhotoController::class, 'destroy'])
                 ->middleware(['permission:service_orders.update'])
                 ->name('service-orders.photos.destroy');
+            Route::post('/service-orders/{serviceOrder}/items', [ServiceOrderItemController::class, 'store'])
+                ->middleware(['permission:service_orders.update'])
+                ->name('service-orders.items.store');
+            Route::put('/service-orders/{serviceOrder}/items/{item}', [ServiceOrderItemController::class, 'update'])
+                ->middleware(['permission:service_orders.update'])
+                ->name('service-orders.items.update');
+            Route::patch('/service-orders/{serviceOrder}/items/{item}/approval', [ServiceOrderItemController::class, 'updateApproval'])
+                ->middleware(['permission:service_orders.update'])
+                ->name('service-orders.items.approval');
+            Route::delete('/service-orders/{serviceOrder}/items/{item}', [ServiceOrderItemController::class, 'destroy'])
+                ->middleware(['permission:service_orders.update'])
+                ->name('service-orders.items.destroy');
+            Route::post('/service-orders/{serviceOrder}/apply-kit', [ServiceOrderItemController::class, 'applyKit'])
+                ->middleware(['permission:service_orders.update'])
+                ->name('service-orders.apply-kit');
+            Route::post('/service-orders/{serviceOrder}/settle', [ServiceOrderItemController::class, 'settle'])
+                ->middleware(['permission:service_orders.settle'])
+                ->name('service-orders.settle');
         });
         Route::get('/service-orders/{serviceOrder}', [ServiceOrderController::class, 'show'])
             ->middleware(['permission:service_orders.view'])
@@ -128,6 +149,26 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::get('/service-orders/{serviceOrder}/photos/{photo}', [ServiceOrderPhotoController::class, 'show'])
             ->middleware(['permission:service_orders.view'])
             ->name('service-orders.photos.show');
+
+        // Shared Bajaj Maintenance Kits (Phase 07)
+        Route::get('/maintenance-kits', [MaintenanceKitController::class, 'index'])
+            ->middleware(['permission:maintenance_kits.view'])
+            ->name('maintenance-kits.index');
+        Route::middleware(['branch.operational', 'permission:maintenance_kits.manage'])->group(function (): void {
+            Route::post('/maintenance-kits', [MaintenanceKitController::class, 'store'])->name('maintenance-kits.store');
+            Route::put('/maintenance-kits/{maintenanceKit}', [MaintenanceKitController::class, 'update'])->name('maintenance-kits.update');
+        });
+
+        // Branch-isolated Invoices & Settlement Documents (Phase 07)
+        Route::get('/invoices', [InvoiceController::class, 'index'])
+            ->middleware(['permission:invoices.view'])
+            ->name('invoices.index');
+        Route::get('/invoices/{invoice}', [InvoiceController::class, 'show'])
+            ->middleware(['permission:invoices.view'])
+            ->name('invoices.show');
+        Route::get('/invoices/{invoice}/pdf', [InvoiceController::class, 'pdf'])
+            ->middleware(['permission:invoices.view'])
+            ->name('invoices.pdf');
 
         // Bajaj 3-wheel Mototaxis & Ownership History (shared; operational writes require concrete branch)
         Route::get('/vehicles', [VehicleController::class, 'index'])

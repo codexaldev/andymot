@@ -162,7 +162,14 @@ final readonly class InventoryService
         ?CarbonInterface $movementDate = null,
         ?CarbonInterface $documentDate = null,
         ?string $notes = null,
+        StockMovementType $movementType = StockMovementType::ReservationCommitOut,
     ): StockMovement {
+        if (! in_array($movementType, [StockMovementType::ReservationCommitOut, StockMovementType::WarrantyOut], true)) {
+            throw ValidationException::withMessages([
+                'movement_type' => 'El tipo de salida para liquidación de reserva debe ser venta/orden o garantía (warranty_out).',
+            ]);
+        }
+
         $effectiveMovementDate = $movementDate ?? now();
         $effectiveDocumentDate = $documentDate ?? $effectiveMovementDate;
 
@@ -174,6 +181,7 @@ final readonly class InventoryService
             $effectiveMovementDate,
             $effectiveDocumentDate,
             $notes,
+            $movementType,
         ): StockMovement {
             $reservation = StockReservation::query()
                 ->withoutBranchScope()
@@ -226,7 +234,7 @@ final readonly class InventoryService
                 'branch_id' => $reservation->branch_id,
                 'product_id' => $product->id,
                 'stock_reservation_id' => $reservation->id,
-                'movement_type' => StockMovementType::ReservationCommitOut,
+                'movement_type' => $movementType,
                 'quantity' => $qty,
                 'unit_cost' => $avgCostBefore,
                 'total_cost' => $totalCost,

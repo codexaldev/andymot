@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Workshop;
 
+use App\Enums\ServiceOrderItemApprovalStatus;
+use App\Enums\ServiceOrderItemType;
 use App\Enums\ServiceOrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Clients\StoreClientRequest;
@@ -12,20 +14,31 @@ use App\Http\Requests\Workshop\StoreVehicleRequest;
 use App\Http\Requests\Workshop\TransitionServiceOrderRequest;
 use App\Http\Requests\Workshop\UpdateServiceOrderInspectionRequest;
 use App\Http\Requests\Workshop\UpdateServiceOrderRequest;
+use App\Models\BranchStock;
 use App\Models\Client;
 use App\Models\Employee;
+use App\Models\Invoice;
+use App\Models\MaintenanceKit;
+use App\Models\Product;
+use App\Models\Service;
 use App\Models\ServiceOrder;
 use App\Models\ServiceOrderInspection;
 use App\Models\ServiceOrderInspectionPhoto;
+use App\Models\ServiceOrderItem;
 use App\Models\ServiceOrderStatusLog;
+use App\Models\TaxRate;
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Services\CatalogPriceResolver;
 use App\Services\ClientService;
+use App\Services\CompanySettingsService;
 use App\Services\VehicleService;
+use App\Services\Workshop\MaintenanceKitService;
 use App\Services\Workshop\ServiceOrderPdfService;
 use App\Services\Workshop\ServiceOrderService;
 use App\Services\Workshop\ServiceOrderStateMachine;
 use App\Support\Branch\BranchContext;
+use App\Support\Math\DecimalCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -40,6 +53,10 @@ final class ServiceOrderController extends Controller
         private readonly ServiceOrderService $serviceOrderService,
         private readonly ServiceOrderStateMachine $stateMachine,
         private readonly ServiceOrderPdfService $pdfService,
+        private readonly MaintenanceKitService $maintenanceKitService,
+        private readonly CatalogPriceResolver $priceResolver,
+        private readonly CompanySettingsService $companySettingsService,
+        private readonly DecimalCalculator $calculator,
         private readonly ClientService $clientService,
         private readonly VehicleService $vehicleService,
         private readonly BranchContext $branchContext,
@@ -331,14 +348,40 @@ final class ServiceOrderController extends Controller
             'statusLogs' => static function ($query): void {
                 $query->withoutBranchScope()->with('changedBy:id,name')->orderByDesc('changed_at')->orderByDesc('id');
             },
+            'items' => static function ($query): void {
+                $query->withoutBranchScope()
+                    ->with([
+                        'product:id,sku,name,sunat_unit_code,is_fractional',
+                        'service:id,code,name',
+                        'employee' => static function ($empQuery): void {
+                            $empQuery->withoutBranchScope()->select(['id', 'branch_id', 'full_name', 'specialty']);
+                        },
+                        'stockReservation' => static function ($resQuery): void {
+                            $resQuery->withoutBranchScope()->select(['id', 'branch_id', 'status', 'quantity']);
+                        },
+                        'maintenanceKit:id,code,name',
+                    ])
+                    ->orderBy('sort_order')
+                    ->orderBy('id');
+            },
+            'activeInvoice' => static function ($query): void {
+                $query->withoutBranchScope();
+            },
         ]);
 
         $timezone = (string) config('app.timezone', 'America/Lima');
         $isBranchScoped = $this->branchContext->isBranchScoped();
         $isTerminal = $serviceOrder->status->isTerminal();
-        $canUpdate = ! $isTerminal && $isBranchScoped && $actor->can('update', $serviceOrder);
+        $activeInvoice = $serviceOrder->activeInvoice;
+        $hasActiveInvoice = $activeInvoice instanceof Invoice;
+        $canUpdate = ! $isTerminal && ! $hasActiveInvoice && $isBranchScoped && $actor->can('update', $serviceOrder);
         $canTransition = ! $isTerminal && $isBranchScoped && $actor->can('transition', $serviceOrder);
-        $canCancel = ! $isTerminal && $isBranchScoped && $actor->can('cancel', $serviceOrder);
+        $canCancel = ! $isTerminal && ! $hasActiveInvoice && $isBranchScoped && $actor->can('cancel', $serviceOrder);
+        $canSettle = $isBranchScoped
+            && ! $hasActiveInvoice
+            && in_array($serviceOrder->status, [ServiceOrderStatus::InProgress, ServiceOrderStatus::Ready], true)
+            && $actor->can('settle', $serviceOrder);
+        $canViewCosts = $actor->can('costs.view');
 
         $mechanics = Employee::query()
             ->withoutBranchScope()
@@ -353,6 +396,158 @@ final class ServiceOrderController extends Controller
             ])
             ->values()
             ->all();
+
+        $approvedClientParts = [];
+        $pendingClientParts = [];
+        $warrantyCoveredParts = [];
+        $internalCostParts = [];
+        $hasPendingApproval = false;
+        $approvedCount = 0;
+        $approvedBillableCount = 0;
+
+        $formattedItems = $serviceOrder->items->map(function (ServiceOrderItem $item) use (
+            $canViewCosts,
+            &$approvedClientParts,
+            &$pendingClientParts,
+            &$warrantyCoveredParts,
+            &$internalCostParts,
+            &$hasPendingApproval,
+            &$approvedCount,
+            &$approvedBillableCount,
+        ): array {
+            if ($item->approval_status === ServiceOrderItemApprovalStatus::PendingApproval) {
+                $hasPendingApproval = true;
+                $pendingClientParts[] = $item->client_amount;
+            } elseif ($item->approval_status === ServiceOrderItemApprovalStatus::Approved) {
+                $approvedCount++;
+                $approvedClientParts[] = $item->client_amount;
+                $internalCostParts[] = $this->calculator->roundTotal($item->internal_cost);
+
+                if ($item->item_type !== ServiceOrderItemType::ClientSupplied) {
+                    $approvedBillableCount++;
+                }
+
+                if ($item->is_warranty_covered) {
+                    $warrantyCoveredParts[] = $item->line_total;
+                }
+            }
+
+            $row = [
+                'id' => $item->id,
+                'item_type' => $item->item_type->value,
+                'approval_status' => $item->approval_status->value,
+                'product_id' => $item->product_id,
+                'product_sku' => $item->product?->sku,
+                'service_id' => $item->service_id,
+                'service_code' => $item->service?->code,
+                'employee_id' => $item->employee_id,
+                'employee_name' => $item->employee?->full_name,
+                'maintenance_kit_code' => $item->maintenanceKit?->code,
+                'stock_reservation_id' => $item->stock_reservation_id,
+                'reservation_status' => $item->stockReservation?->status->value,
+                'description' => $item->description,
+                'sunat_unit_code' => $item->sunat_unit_code->value,
+                'tax_affectation' => $item->tax_affectation->value,
+                'quantity' => $item->quantity,
+                'unit_price' => $item->unit_price,
+                'discount_percent' => $item->discount_percent,
+                'discount_amount' => $item->discount_amount,
+                'line_total' => $item->line_total,
+                'client_amount' => $item->client_amount,
+                'is_warranty_covered' => $item->is_warranty_covered,
+                'notes' => $item->notes ?? '',
+            ];
+
+            if ($canViewCosts) {
+                $row['cost_price_snapshot'] = $item->cost_price_snapshot;
+                $row['internal_cost'] = $item->internal_cost;
+            }
+
+            return $row;
+        })->values()->all();
+
+        $itemsSummary = [
+            'approved_client_total' => $this->calculator->sum($approvedClientParts, DecimalCalculator::SCALE_TOTAL),
+            'pending_client_total' => $this->calculator->sum($pendingClientParts, DecimalCalculator::SCALE_TOTAL),
+            'warranty_covered_total' => $this->calculator->sum($warrantyCoveredParts, DecimalCalculator::SCALE_TOTAL),
+            'has_pending_approval' => $hasPendingApproval,
+            'approved_count' => $approvedCount,
+            'approved_billable_count' => $approvedBillableCount,
+        ];
+
+        if ($canViewCosts) {
+            $itemsSummary['internal_cost_total'] = $this->calculator->sum($internalCostParts, DecimalCalculator::SCALE_TOTAL);
+        }
+
+        $branchStocks = BranchStock::query()
+            ->withoutBranchScope()
+            ->where('branch_id', $serviceOrder->branch_id)
+            ->get(['product_id', 'physical_stock', 'available_stock'])
+            ->keyBy('product_id');
+
+        $catalogProducts = Product::query()
+            ->where('is_active', true)
+            ->with('branchPrices')
+            ->orderBy('name')
+            ->get()
+            ->map(function (Product $product) use ($serviceOrder, $branchStocks): array {
+                $stock = $branchStocks->get($product->id);
+
+                return [
+                    'id' => $product->id,
+                    'sku' => $product->sku,
+                    'name' => $product->name,
+                    'sunat_unit_code' => $product->sunat_unit_code->value,
+                    'tax_affectation' => $product->tax_affectation->value,
+                    'is_fractional' => $product->is_fractional,
+                    'effective_price' => $this->priceResolver->resolveProductPrice($product, $serviceOrder->branch_id)['effective_price'],
+                    'available_stock' => $stock instanceof BranchStock ? $stock->available_stock : '0.0000',
+                    'physical_stock' => $stock instanceof BranchStock ? $stock->physical_stock : '0.0000',
+                ];
+            })
+            ->values()
+            ->all();
+
+        $catalogServices = Service::query()
+            ->where('is_active', true)
+            ->with('branchPrices')
+            ->orderBy('name')
+            ->get()
+            ->map(fn (Service $service): array => [
+                'id' => $service->id,
+                'code' => $service->code,
+                'name' => $service->name,
+                'tax_affectation' => $service->tax_affectation->value,
+                'effective_price' => $this->priceResolver->resolveServicePrice($service, $serviceOrder->branch_id)['effective_price'],
+                'estimated_minutes' => $service->estimated_minutes,
+            ])
+            ->values()
+            ->all();
+
+        $maintenanceKits = $this->maintenanceKitService->list(['active_only' => true])
+            ->map(fn (MaintenanceKit $kit): array => $this->maintenanceKitService->formatKit($kit, $serviceOrder->branch_id))
+            ->values()
+            ->all();
+
+        $company = $this->companySettingsService->getSetting();
+        $defaultRate = TaxRate::query()->where('is_default', true)->where('is_active', true)->first();
+        $defaultIgvRate = $defaultRate instanceof TaxRate ? $this->calculator->roundTotal($defaultRate->rate) : '18.00';
+
+        $formattedActiveInvoice = $activeInvoice instanceof Invoice ? [
+            'id' => $activeInvoice->id,
+            'full_number' => $activeInvoice->full_number,
+            'document_type' => $activeInvoice->document_type->value,
+            'status' => $activeInvoice->status->value,
+            'payment_status' => $activeInvoice->payment_status->value,
+            'electronic_status' => $activeInvoice->electronic_status->value,
+            'currency_symbol' => $activeInvoice->currency_code->symbol(),
+            'total' => $activeInvoice->total,
+            'balance_due' => $activeInvoice->balance_due,
+            'issued_at' => $activeInvoice->issued_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+            'show_url' => route('invoices.show', $activeInvoice),
+            'pdf_a4_url' => route('invoices.pdf', ['invoice' => $activeInvoice->id, 'format' => 'a4']),
+            'pdf_80mm_url' => route('invoices.pdf', ['invoice' => $activeInvoice->id, 'format' => '80mm']),
+        ] : null;
 
         $inspection = $serviceOrder->inspection;
 
@@ -432,14 +627,29 @@ final class ServiceOrderController extends Controller
                     'changed_by_name' => $log->changedBy->name,
                     'changed_at' => $log->changed_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
                 ])->values()->all(),
+                'items' => $formattedItems,
+                'items_summary' => $itemsSummary,
+                'active_invoice' => $formattedActiveInvoice,
             ],
             'allowedTransitions' => $canTransition
                 ? $this->stateMachine->availableTransitionValues($serviceOrder->status, $canCancel)
                 : [],
             'mechanics' => $mechanics,
+            'maintenanceKits' => $maintenanceKits,
+            'catalogProducts' => $catalogProducts,
+            'catalogServices' => $catalogServices,
             'canUpdate' => $canUpdate,
             'canTransition' => $canTransition,
             'canCancel' => $canCancel,
+            'canSettle' => $canSettle,
+            'canViewCosts' => $canViewCosts,
+            'maxDiscountPercent' => $this->calculator->roundTotal($actor->maxDiscountPercent()),
+            'taxContext' => [
+                'tax_regime' => $company->tax_regime->value,
+                'discriminates_igv' => $company->tax_regime->discriminatesIgv(),
+                'default_igv_rate' => $defaultIgvRate,
+                'currency_symbol' => $company->currency_symbol,
+            ],
             'receiptPdfUrl' => route('service-orders.receipt-pdf', $serviceOrder),
             'photoLimits' => [
                 'max_count' => (int) config('codexal.inspection_photos.max_count', 4),
