@@ -1,0 +1,231 @@
+import type {
+    DocumentTypeCode,
+    FuelTypeCode,
+    MechanicSpecialtyCode,
+} from './workshop';
+
+export type ServiceOrderStatusCode =
+    | 'quote'
+    | 'rejected'
+    | 'received'
+    | 'in_progress'
+    | 'waiting_parts'
+    | 'waiting_approval'
+    | 'ready'
+    | 'delivered'
+    | 'withdrawn_unfinished'
+    | 'cancelled';
+
+export type ServiceOrderServiceTypeCode =
+    | 'preventive'
+    | 'corrective'
+    | 'warranty'
+    | 'insurance';
+
+export type ServiceOrderPayerTypeCode =
+    | 'client'
+    | 'workshop_warranty'
+    | 'brand_warranty'
+    | 'insurance';
+
+export type FuelLevelCode =
+    | 'empty'
+    | 'quarter'
+    | 'half'
+    | 'three_quarters'
+    | 'full';
+
+export type InspectionItemStatusCode =
+    | 'ok'
+    | 'damaged'
+    | 'missing'
+    | 'not_applicable';
+
+export type InspectionChecklistKey =
+    | 'spare_tire'
+    | 'jack_and_wrench'
+    | 'canopy_roof'
+    | 'windshield'
+    | 'wiper'
+    | 'doors_curtains'
+    | 'mirrors'
+    | 'radio_speakers'
+    | 'battery'
+    | 'gas_tank_valve'
+    | 'ownership_card_soat';
+
+export type InspectionChecklistMap = Record<
+    InspectionChecklistKey,
+    InspectionItemStatusCode
+>;
+
+export type ExteriorConditionTagCode =
+    | 'good_condition'
+    | 'scratches'
+    | 'dents'
+    | 'broken_glass'
+    | 'torn_canopy'
+    | 'damaged_lights'
+    | 'missing_trim'
+    | 'rust_corrosion'
+    | 'oil_leak';
+
+export type MechanicOption = {
+    id: number;
+    full_name: string;
+    specialty: MechanicSpecialtyCode;
+};
+
+export type QuickClientOption = {
+    id: number;
+    document_type: DocumentTypeCode;
+    document_number: string;
+    full_name: string;
+    phone_whatsapp: string;
+};
+
+export type VehicleLookupItem = {
+    id: number;
+    plate: string | null;
+    vin: string | null;
+    engine_number: string | null;
+    municipal_code: string | null;
+    brand: string;
+    model: string;
+    color: string | null;
+    fuel_type: FuelTypeCode;
+    current_odometer_km: number;
+    current_owner_id: number | null;
+    current_owner_name: string | null;
+    current_owner_document: string | null;
+    current_owner_whatsapp: string | null;
+};
+
+export type ServiceOrderPatioItem = {
+    id: number;
+    branch_id: number;
+    branch_code: string;
+    branch_name: string;
+    order_code: string;
+    status: ServiceOrderStatusCode;
+    service_type: ServiceOrderServiceTypeCode;
+    payer_type: ServiceOrderPayerTypeCode;
+    mileage: number;
+    fuel_level: FuelLevelCode;
+    gas_level: FuelLevelCode | null;
+    reported_issue: string;
+    lock_version: number;
+    is_contingency: boolean;
+    manual_ticket_number: string | null;
+    received_at: string;
+    recorded_at: string;
+    estimated_delivery_at: string | null;
+    client_name: string;
+    client_document: string;
+    client_whatsapp: string | null;
+    driver_name: string | null;
+    vehicle_id: number;
+    vehicle_plate: string | null;
+    vehicle_vin: string | null;
+    vehicle_engine_number: string | null;
+    vehicle_label: string;
+    vehicle_color: string | null;
+    lead_employee_id: number | null;
+    lead_employee_name: string | null;
+    photos_count: number;
+    can_convert_to_received: boolean;
+};
+
+export type ServiceOrderPhotoItem = {
+    id: number;
+    url: string;
+    caption: string;
+    size_bytes: number;
+    width: number;
+    height: number;
+    sort_order: number;
+};
+
+export type ServiceOrderStatusLogItem = {
+    id: number;
+    from_status: ServiceOrderStatusCode | null;
+    to_status: ServiceOrderStatusCode;
+    reason: string;
+    changed_by_name: string;
+    changed_at: string;
+};
+
+export type ServiceOrderInspectionDetail = {
+    checklist: InspectionChecklistMap;
+    exterior_condition_tags: ExteriorConditionTagCode[];
+    exterior_notes: string;
+    valuables_notes: string;
+    inspector_name: string;
+    inspected_at: string;
+};
+
+export type ServiceOrderDetail = {
+    id: number;
+    branch_id: number;
+    branch_code: string;
+    branch_name: string;
+    order_code: string;
+    status: ServiceOrderStatusCode;
+    is_terminal: boolean;
+    lock_version: number;
+    service_type: ServiceOrderServiceTypeCode;
+    payer_type: ServiceOrderPayerTypeCode;
+    mileage: number;
+    fuel_level: FuelLevelCode;
+    gas_level: FuelLevelCode | null;
+    driver_name: string;
+    driver_phone: string;
+    reported_issue: string;
+    diagnosis_notes: string;
+    cancellation_reason: string | null;
+    is_contingency: boolean;
+    manual_ticket_number: string | null;
+    received_at: string;
+    recorded_at: string;
+    estimated_delivery_at: string | null;
+    estimated_delivery_input: string;
+    delivered_at: string | null;
+    closed_at: string | null;
+    creator_name: string;
+    lead_employee_id: number | null;
+    lead_employee_name: string | null;
+    client: QuickClientOption;
+    vehicle: {
+        id: number;
+        plate: string | null;
+        vin: string | null;
+        engine_number: string | null;
+        municipal_code: string | null;
+        brand: string;
+        model: string;
+        year: number | null;
+        color: string | null;
+        fuel_type: FuelTypeCode;
+        current_odometer_km: number;
+    };
+    inspection: ServiceOrderInspectionDetail | null;
+    photos: ServiceOrderPhotoItem[];
+    status_logs: ServiceOrderStatusLogItem[];
+};
+
+export type VehicleTechnicalHistoryItem = {
+    id: number;
+    order_code: string;
+    branch_code: string;
+    branch_name: string;
+    is_same_branch: boolean;
+    can_open_order: boolean;
+    received_at: string;
+    mileage: number;
+    service_type: ServiceOrderServiceTypeCode;
+    status: ServiceOrderStatusCode;
+    reported_issue: string;
+    diagnosis_notes: string;
+    mechanic_name: string | null;
+    parts_summary: string[];
+};

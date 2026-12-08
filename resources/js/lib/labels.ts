@@ -4,12 +4,19 @@ import type {
     CurrencyCodeValue,
     DocumentSeriesTypeCode,
     DocumentTypeCode,
+    ExteriorConditionTagCode,
+    FuelLevelCode,
     FuelTypeCode,
+    InspectionChecklistKey,
+    InspectionItemStatusCode,
     MechanicSpecialtyCode,
     PaymentConditionCode,
     ProductOriginCode,
     PurchaseDocumentTypeCode,
     ServiceCategoryCode,
+    ServiceOrderPayerTypeCode,
+    ServiceOrderServiceTypeCode,
+    ServiceOrderStatusCode,
     StockMovementTypeCode,
     SunatUnitCodeValue,
     TaxAffectationCode,
@@ -202,6 +209,117 @@ export const PAYMENT_CONDITION_LABELS: Record<PaymentConditionCode, string> = {
     credit: 'Crédito',
 };
 
+export const SERVICE_ORDER_STATUS_LABELS: Record<
+    ServiceOrderStatusCode,
+    string
+> = {
+    quote: 'Presupuesto',
+    rejected: 'Rechazado',
+    received: 'Recibido',
+    in_progress: 'En reparación',
+    waiting_parts: 'Esperando repuestos',
+    waiting_approval: 'Esperando aprobación',
+    ready: 'Listo para entrega',
+    delivered: 'Entregado',
+    withdrawn_unfinished: 'Retirado sin terminar',
+    cancelled: 'Anulado',
+};
+
+export const SERVICE_ORDER_TRANSITION_ACTION_LABELS: Record<
+    ServiceOrderStatusCode,
+    string
+> = {
+    quote: 'Volver a presupuesto',
+    rejected: 'Rechazar presupuesto',
+    received: 'Recibir en taller (1 clic)',
+    in_progress: 'Iniciar / retomar reparación',
+    waiting_parts: 'Marcar esperando repuestos',
+    waiting_approval: 'Marcar esperando aprobación',
+    ready: 'Marcar listo para entrega',
+    delivered: 'Registrar entrega',
+    withdrawn_unfinished: 'Retirar sin terminar',
+    cancelled: 'Anular orden',
+};
+
+export const SERVICE_ORDER_SERVICE_TYPE_LABELS: Record<
+    ServiceOrderServiceTypeCode,
+    string
+> = {
+    preventive: 'Mantenimiento preventivo',
+    corrective: 'Reparación correctiva',
+    warranty: 'Garantía',
+    insurance: 'Seguro / Siniestro',
+};
+
+export const SERVICE_ORDER_PAYER_TYPE_LABELS: Record<
+    ServiceOrderPayerTypeCode,
+    string
+> = {
+    client: 'Cliente',
+    workshop_warranty: 'Garantía de taller',
+    brand_warranty: 'Garantía de marca Bajaj',
+    insurance: 'Aseguradora',
+};
+
+export const FUEL_LEVEL_LABELS: Record<FuelLevelCode, string> = {
+    empty: 'Vacío (E)',
+    quarter: '1/4',
+    half: '1/2',
+    three_quarters: '3/4',
+    full: 'Lleno (F)',
+};
+
+export const INSPECTION_CHECKLIST_LABELS: Record<
+    InspectionChecklistKey,
+    string
+> = {
+    spare_tire: 'Llanta de repuesto',
+    jack_and_wrench: 'Gata y llave de ruedas',
+    canopy_roof: 'Techo / toldo de cabina',
+    windshield: 'Parabrisas',
+    wiper: 'Limpiaparabrisas',
+    doors_curtains: 'Puertas y cortinas laterales',
+    mirrors: 'Espejos retrovisores',
+    radio_speakers: 'Radio y parlantes',
+    battery: 'Batería',
+    gas_tank_valve: 'Tanque y válvula GLP / GNV',
+    ownership_card_soat: 'Tarjeta de propiedad y SOAT',
+};
+
+export const INSPECTION_ITEM_STATUS_LABELS: Record<
+    InspectionItemStatusCode,
+    string
+> = {
+    ok: 'OK',
+    damaged: 'Dañado',
+    missing: 'Falta',
+    not_applicable: 'N/A',
+};
+
+export const EXTERIOR_CONDITION_TAG_LABELS: Record<
+    ExteriorConditionTagCode,
+    string
+> = {
+    good_condition: 'Sin daños visibles',
+    scratches: 'Rayones',
+    dents: 'Abolladuras',
+    broken_glass: 'Parabrisas / luna rajada',
+    torn_canopy: 'Toldo / carpa rasgada',
+    damaged_lights: 'Faros / micas rotas',
+    missing_trim: 'Molduras faltantes',
+    rust_corrosion: 'Óxido / corrosión',
+    oil_leak: 'Fuga de aceite visible',
+};
+
+export const COMMON_BAJAJ_ISSUE_PRESETS: readonly string[] = [
+    'Mantenimiento preventivo 5,000 km',
+    'Regulación o cambio de embrague',
+    'Revisión de frenos 3 ruedas',
+    'No enciende / falla eléctrica',
+    'Afinamiento de sistema GLP / GNV',
+    'Ruido en motor / transmisión',
+];
+
 export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     auth: 'Autenticación',
     security: 'Seguridad / 2FA',
@@ -218,6 +336,7 @@ export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     document_series: 'Series documentales',
     inventory: 'Inventario y Kardex',
     purchases: 'Compras',
+    service_orders: 'Órdenes de servicio (Taller)',
     default: 'General',
 };
 
@@ -254,6 +373,14 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
     branch_stock_settings_updated: 'Stock mínimo / ubicación actualizado',
     inventory_month_closed: 'Cierre mensual de inventario',
     purchase_posted: 'Compra registrada en inventario',
+    service_order_created: 'Orden de servicio registrada',
+    service_order_updated: 'Orden de servicio actualizada',
+    service_order_inspection_updated: 'Inspección 3 ruedas actualizada',
+    service_order_status_changed: 'Cambio de estado de orden de servicio',
+    service_order_contingency_recorded:
+        'Orden en contingencia offline auditada',
+    service_order_photos_uploaded: 'Fotos de inspección re-codificadas',
+    service_order_photo_deleted: 'Foto de inspección eliminada',
 };
 
 export function getLabel<K extends string>(

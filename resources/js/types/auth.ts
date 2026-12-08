@@ -48,6 +48,11 @@ export type AuthPermissions = {
     close_inventory_period: boolean;
     view_purchases: boolean;
     create_purchases: boolean;
+    view_service_orders: boolean;
+    create_service_orders: boolean;
+    update_service_orders: boolean;
+    transition_service_orders: boolean;
+    cancel_service_orders: boolean;
 };
 
 export type Auth = {

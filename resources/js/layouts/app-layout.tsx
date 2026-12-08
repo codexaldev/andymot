@@ -6,6 +6,8 @@ import {
     Boxes,
     Building2,
     CheckCircle2,
+    ClipboardCheck,
+    ClipboardPlus,
     Cog,
     ContactRound,
     Eye,
@@ -59,6 +61,10 @@ import {
 } from '@/routes/inventory';
 import { index as productsIndex } from '@/routes/products';
 import { index as purchasesIndex } from '@/routes/purchases';
+import {
+    create as serviceOrdersCreate,
+    index as serviceOrdersIndex,
+} from '@/routes/service-orders';
 import { index as servicesIndex } from '@/routes/services';
 import { index as auditLogIndex } from '@/routes/settings/audit-log';
 import { index as branchesIndex } from '@/routes/settings/branches';
@@ -99,6 +105,18 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: dashboard.url(),
             icon: LayoutDashboard,
             visible: true,
+        },
+        {
+            label: 'Control de patio',
+            href: serviceOrdersIndex.url(),
+            icon: ClipboardCheck,
+            visible: auth.can.view_service_orders,
+        },
+        {
+            label: 'Recepción móvil',
+            href: serviceOrdersCreate.url(),
+            icon: ClipboardPlus,
+            visible: auth.can.create_service_orders,
         },
         {
             label: 'Clientes',
@@ -275,9 +293,16 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                         {visibleNavItems.map((item) => {
                             const Icon = item.icon;
                             const isActive =
-                                currentUrl === item.href ||
-                                currentUrl.startsWith(`${item.href}?`) ||
-                                currentUrl.startsWith(`${item.href}/`);
+                                item.href === serviceOrdersIndex.url()
+                                    ? currentUrl === item.href ||
+                                      currentUrl.startsWith(`${item.href}?`) ||
+                                      (currentUrl.startsWith(`${item.href}/`) &&
+                                          !currentUrl.startsWith(
+                                              serviceOrdersCreate.url(),
+                                          ))
+                                    : currentUrl === item.href ||
+                                      currentUrl.startsWith(`${item.href}?`) ||
+                                      currentUrl.startsWith(`${item.href}/`);
 
                             return (
                                 <Link
@@ -365,11 +390,24 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                                 {visibleNavItems.map((item) => {
                                     const Icon = item.icon;
                                     const isActive =
-                                        currentUrl === item.href ||
-                                        currentUrl.startsWith(
-                                            `${item.href}?`,
-                                        ) ||
-                                        currentUrl.startsWith(`${item.href}/`);
+                                        item.href === serviceOrdersIndex.url()
+                                            ? currentUrl === item.href ||
+                                              currentUrl.startsWith(
+                                                  `${item.href}?`,
+                                              ) ||
+                                              (currentUrl.startsWith(
+                                                  `${item.href}/`,
+                                              ) &&
+                                                  !currentUrl.startsWith(
+                                                      serviceOrdersCreate.url(),
+                                                  ))
+                                            : currentUrl === item.href ||
+                                              currentUrl.startsWith(
+                                                  `${item.href}?`,
+                                              ) ||
+                                              currentUrl.startsWith(
+                                                  `${item.href}/`,
+                                              );
 
                                     return (
                                         <Link

@@ -4,6 +4,8 @@ import {
     ArrowLeftRight,
     Bike,
     ClipboardList,
+    ClipboardPlus,
+    Eye,
     History,
     UserCheck,
 } from 'lucide-react';
@@ -42,18 +44,31 @@ import {
     ACTIVE_STATUS_LABELS,
     DOCUMENT_TYPE_LABELS,
     FUEL_TYPE_LABELS,
+    SERVICE_ORDER_SERVICE_TYPE_LABELS,
+    SERVICE_ORDER_STATUS_LABELS,
 } from '@/lib/labels';
+import {
+    create as serviceOrdersCreate,
+    show as serviceOrdersShow,
+} from '@/routes/service-orders';
 import {
     index as vehiclesIndex,
     transferOwner as vehiclesTransferOwner,
 } from '@/routes/vehicles';
-import type { ClientOption, VehicleItem, VehicleOwnershipItem } from '@/types';
+import type {
+    ClientOption,
+    VehicleItem,
+    VehicleOwnershipItem,
+    VehicleTechnicalHistoryItem,
+} from '@/types';
 
 type VehicleShowPageProps = {
     vehicle: VehicleItem;
     ownershipHistory: VehicleOwnershipItem[];
     eligibleClients: ClientOption[];
     canTransferOwner: boolean;
+    canCreateServiceOrder: boolean;
+    technicalHistory: VehicleTechnicalHistoryItem[];
 };
 
 export default function VehicleShow({
@@ -61,6 +76,8 @@ export default function VehicleShow({
     ownershipHistory,
     eligibleClients,
     canTransferOwner,
+    canCreateServiceOrder,
+    technicalHistory,
 }: VehicleShowPageProps) {
     const [transferOpen, setTransferOpen] = useState(false);
 
@@ -111,13 +128,26 @@ export default function VehicleShow({
             title={`${headingIdentifier} — ${vehicle.brand} ${vehicle.model}`}
             subtitle="Ficha técnica compartida entre sucursales e historial atómico de propietarios"
         >
-            <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
                 <Button variant="outline" size="sm" asChild>
                     <Link href={vehiclesIndex.url()}>
                         <ArrowLeft className="size-4" />
                         Volver a mototaxis Bajaj
                     </Link>
                 </Button>
+
+                {canCreateServiceOrder && (
+                    <Button size="sm" asChild>
+                        <Link
+                            href={serviceOrdersCreate.url({
+                                query: { vehicle_id: vehicle.id },
+                            })}
+                        >
+                            <ClipboardPlus className="size-4" />
+                            Recibir esta mototaxi en taller
+                        </Link>
+                    </Button>
+                )}
             </div>
 
             <div className="grid gap-6 lg:grid-cols-3">
@@ -370,15 +400,143 @@ export default function VehicleShow({
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2 text-base">
                         <ClipboardList className="size-5 text-primary" />
-                        Historial técnico entre sucursales
+                        Historial técnico entre sucursales (
+                        {technicalHistory.length})
                     </CardTitle>
                     <CardDescription>
-                        Las órdenes de servicio, inspecciones 3 ruedas y
-                        repuestos instalados en cualquier sede aparecerán aquí
-                        en solo lectura a partir de la Fase 05 (sin exponer
-                        costos internos ni caja).
+                        Atenciones técnicas registradas en cualquier sucursal
+                        (fecha, kilometraje, falla, diagnóstico y mecánico),
+                        ocultando costos internos y montos comerciales.
                     </CardDescription>
                 </CardHeader>
+                <CardContent>
+                    <div className="overflow-x-auto rounded-lg border">
+                        <table className="w-full text-left text-sm">
+                            <thead className="border-b bg-muted/50 text-xs text-muted-foreground uppercase">
+                                <tr>
+                                    <th scope="col" className="px-4 py-3">
+                                        Orden / Sede
+                                    </th>
+                                    <th scope="col" className="px-4 py-3">
+                                        Fecha / Km
+                                    </th>
+                                    <th scope="col" className="px-4 py-3">
+                                        Falla y diagnóstico
+                                    </th>
+                                    <th scope="col" className="px-4 py-3">
+                                        Mecánico / Estado
+                                    </th>
+                                    <th
+                                        scope="col"
+                                        className="px-4 py-3 text-right"
+                                    >
+                                        Acceso
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y">
+                                {technicalHistory.length === 0 ? (
+                                    <tr>
+                                        <td
+                                            colSpan={5}
+                                            className="px-4 py-6 text-center text-muted-foreground"
+                                        >
+                                            Esta mototaxi aún no registra
+                                            órdenes de servicio en ninguna
+                                            sucursal.
+                                        </td>
+                                    </tr>
+                                ) : (
+                                    technicalHistory.map((item) => (
+                                        <tr key={item.id}>
+                                            <td className="px-4 py-3">
+                                                <p className="font-mono text-xs font-bold">
+                                                    {item.order_code}
+                                                </p>
+                                                <Badge
+                                                    variant={
+                                                        item.is_same_branch
+                                                            ? 'secondary'
+                                                            : 'outline'
+                                                    }
+                                                    className="mt-1"
+                                                >
+                                                    {item.branch_code} —{' '}
+                                                    {item.branch_name}
+                                                </Badge>
+                                            </td>
+                                            <td className="px-4 py-3 font-mono text-xs whitespace-nowrap">
+                                                <p>{item.received_at}</p>
+                                                <p className="text-muted-foreground">
+                                                    {item.mileage.toLocaleString(
+                                                        'es-PE',
+                                                    )}{' '}
+                                                    km
+                                                </p>
+                                            </td>
+                                            <td className="px-4 py-3 text-xs">
+                                                <p className="font-medium text-foreground">
+                                                    {item.reported_issue}
+                                                </p>
+                                                {item.diagnosis_notes && (
+                                                    <p className="mt-0.5 text-muted-foreground">
+                                                        Diag.:{' '}
+                                                        {item.diagnosis_notes}
+                                                    </p>
+                                                )}
+                                                <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                                    {
+                                                        SERVICE_ORDER_SERVICE_TYPE_LABELS[
+                                                            item.service_type
+                                                        ]
+                                                    }
+                                                </p>
+                                            </td>
+                                            <td className="px-4 py-3 text-xs">
+                                                <p>
+                                                    {item.mechanic_name ??
+                                                        'Por asignar'}
+                                                </p>
+                                                <Badge
+                                                    variant="outline"
+                                                    className="mt-1"
+                                                >
+                                                    {
+                                                        SERVICE_ORDER_STATUS_LABELS[
+                                                            item.status
+                                                        ]
+                                                    }
+                                                </Badge>
+                                            </td>
+                                            <td className="px-4 py-3 text-right">
+                                                {item.can_open_order ? (
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
+                                                        asChild
+                                                    >
+                                                        <Link
+                                                            href={serviceOrdersShow.url(
+                                                                item.id,
+                                                            )}
+                                                        >
+                                                            <Eye className="size-3.5" />
+                                                            Ver orden
+                                                        </Link>
+                                                    </Button>
+                                                ) : (
+                                                    <span className="text-xs text-muted-foreground">
+                                                        Solo historial técnico
+                                                    </span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </CardContent>
             </Card>
 
             <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
