@@ -40,6 +40,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/app-layout';
+import { formatQuantity } from '@/lib/decimal';
 import {
     ACTIVE_STATUS_LABELS,
     DOCUMENT_TYPE_LABELS,
@@ -405,12 +406,18 @@ export default function VehicleShow({
                     </CardTitle>
                     <CardDescription>
                         Atenciones técnicas registradas en cualquier sucursal
-                        (fecha, kilometraje, falla, diagnóstico y mecánico),
-                        ocultando costos internos y montos comerciales.
+                        (fecha, kilometraje, falla, diagnóstico, repuestos
+                        instalados y mecánicos), ocultando costos internos y
+                        montos comerciales.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="overflow-x-auto rounded-lg border">
+                    <div
+                        tabIndex={0}
+                        role="region"
+                        aria-label="Historial técnico entre sucursales"
+                        className="overflow-x-auto rounded-lg border"
+                    >
                         <table className="w-full text-left text-sm">
                             <thead className="border-b bg-muted/50 text-xs text-muted-foreground uppercase">
                                 <tr>
@@ -421,10 +428,10 @@ export default function VehicleShow({
                                         Fecha / Km
                                     </th>
                                     <th scope="col" className="px-4 py-3">
-                                        Falla y diagnóstico
+                                        Falla, diagnóstico y repuestos
                                     </th>
                                     <th scope="col" className="px-4 py-3">
-                                        Mecánico / Estado
+                                        Mecánicos / Estado
                                     </th>
                                     <th
                                         scope="col"
@@ -491,12 +498,68 @@ export default function VehicleShow({
                                                         ]
                                                     }
                                                 </p>
+                                                {item.parts_summary.length >
+                                                    0 && (
+                                                    <ul className="mt-1.5 space-y-0.5 border-t pt-1 text-[11px] text-muted-foreground">
+                                                        {item.parts_summary.map(
+                                                            (part, idx) => (
+                                                                <li
+                                                                    key={idx}
+                                                                    className="flex flex-wrap items-center gap-1"
+                                                                >
+                                                                    <span className="font-mono">
+                                                                        {formatQuantity(
+                                                                            part.quantity,
+                                                                        )}{' '}
+                                                                        {
+                                                                            part.unit_code
+                                                                        }
+                                                                    </span>
+                                                                    <span>
+                                                                        —{' '}
+                                                                        {
+                                                                            part.description
+                                                                        }
+                                                                    </span>
+                                                                    {part.item_type ===
+                                                                        'client_supplied' && (
+                                                                        <Badge
+                                                                            variant="outline"
+                                                                            className="h-4 px-1 text-[10px]"
+                                                                        >
+                                                                            Traído
+                                                                            por
+                                                                            cliente
+                                                                        </Badge>
+                                                                    )}
+                                                                </li>
+                                                            ),
+                                                        )}
+                                                    </ul>
+                                                )}
                                             </td>
                                             <td className="px-4 py-3 text-xs">
-                                                <p>
+                                                <p className="font-medium">
                                                     {item.mechanic_name ??
                                                         'Por asignar'}
                                                 </p>
+                                                {item.labor_summary.length >
+                                                    0 && (
+                                                    <ul className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
+                                                        {item.labor_summary.map(
+                                                            (labor, idx) => (
+                                                                <li key={idx}>
+                                                                    {
+                                                                        labor.description
+                                                                    }
+                                                                    {labor.mechanic_name
+                                                                        ? ` (${labor.mechanic_name})`
+                                                                        : ''}
+                                                                </li>
+                                                            ),
+                                                        )}
+                                                    </ul>
+                                                )}
                                                 <Badge
                                                     variant="outline"
                                                     className="mt-1"

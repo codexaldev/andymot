@@ -1,5 +1,6 @@
 export type * from './audit';
 export type * from './auth';
+export type * from './billing';
 export type * from './branch';
 export type * from './catalog';
 export type * from './company';

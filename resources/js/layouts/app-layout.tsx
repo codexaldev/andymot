@@ -11,11 +11,13 @@ import {
     Cog,
     ContactRound,
     Eye,
+    FileCheck2,
     FileDigit,
     FileSpreadsheet,
     GitBranch,
     Globe,
     KeyRound,
+    Layers,
     LayoutDashboard,
     LogOut,
     Menu,
@@ -59,6 +61,8 @@ import {
     index as inventoryIndex,
     kardex as inventoryKardex,
 } from '@/routes/inventory';
+import { index as invoicesIndex } from '@/routes/invoices';
+import { index as maintenanceKitsIndex } from '@/routes/maintenance-kits';
 import { index as productsIndex } from '@/routes/products';
 import { index as purchasesIndex } from '@/routes/purchases';
 import {
@@ -117,6 +121,18 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: serviceOrdersCreate.url(),
             icon: ClipboardPlus,
             visible: auth.can.create_service_orders,
+        },
+        {
+            label: 'Comprobantes',
+            href: invoicesIndex.url(),
+            icon: FileCheck2,
+            visible: auth.can.view_invoices,
+        },
+        {
+            label: 'Kits de mantenimiento',
+            href: maintenanceKitsIndex.url(),
+            icon: Layers,
+            visible: auth.can.view_maintenance_kits,
         },
         {
             label: 'Clientes',

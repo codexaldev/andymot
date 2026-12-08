@@ -100,3 +100,45 @@ export function formatMoney(
 ): string {
     return `${currencySymbol} ${roundTotal(amount)}`;
 }
+
+export function formatQuantity(value: DecimalInput): string {
+    const num = toDecimal(value);
+    if (num.isInteger()) {
+        return num.toFixed(0);
+    }
+
+    return num
+        .toDecimalPlaces(4, Decimal.ROUND_HALF_UP)
+        .toFixed(4)
+        .replace(/0+$/, '')
+        .replace(/\.$/, '');
+}
+
+export function calculateDiscountedLinePreview(
+    quantity: DecimalInput,
+    unitPrice: DecimalInput,
+    discountPercent: DecimalInput,
+): {
+    gross: string;
+    discountAmount: string;
+    netTotal: string;
+} {
+    const qty = toDecimal(quantity);
+    const price = toDecimal(unitPrice);
+    const pct = toDecimal(discountPercent);
+
+    const gross = qty.times(price).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    const discountAmount = gross
+        .times(pct)
+        .div(100)
+        .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+    const netTotal = gross
+        .minus(discountAmount)
+        .toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
+
+    return {
+        gross: gross.toFixed(2),
+        discountAmount: discountAmount.toFixed(2),
+        netTotal: netTotal.toFixed(2),
+    };
+}

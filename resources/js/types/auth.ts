@@ -53,6 +53,10 @@ export type AuthPermissions = {
     update_service_orders: boolean;
     transition_service_orders: boolean;
     cancel_service_orders: boolean;
+    settle_service_orders: boolean;
+    view_maintenance_kits: boolean;
+    manage_maintenance_kits: boolean;
+    view_invoices: boolean;
 };
 
 export type Auth = {

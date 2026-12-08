@@ -9,11 +9,16 @@ import type {
     FuelTypeCode,
     InspectionChecklistKey,
     InspectionItemStatusCode,
+    InvoiceElectronicStatusCode,
+    InvoicePaymentStatusCode,
+    InvoiceStatusCode,
     MechanicSpecialtyCode,
     PaymentConditionCode,
     ProductOriginCode,
     PurchaseDocumentTypeCode,
     ServiceCategoryCode,
+    ServiceOrderItemApprovalStatusCode,
+    ServiceOrderItemTypeCode,
     ServiceOrderPayerTypeCode,
     ServiceOrderServiceTypeCode,
     ServiceOrderStatusCode,
@@ -187,6 +192,7 @@ export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementTypeCode, string> =
         direct_in: 'Ingreso directo',
         direct_out: 'Salida directa',
         reservation_commit_out: 'Liquidación de reserva (Salida)',
+        warranty_out: 'Salida por garantía / seguro',
         customer_return_in: 'Devolución de cliente',
         supplier_return_out: 'Devolución a proveedor',
         adjustment_in: 'Ajuste manual (+)',
@@ -320,6 +326,51 @@ export const COMMON_BAJAJ_ISSUE_PRESETS: readonly string[] = [
     'Ruido en motor / transmisión',
 ];
 
+export const SERVICE_ORDER_ITEM_TYPE_LABELS: Record<
+    ServiceOrderItemTypeCode,
+    string
+> = {
+    part_stock: 'Repuesto de almacén',
+    labor: 'Mano de obra',
+    part_external: 'Repuesto externo',
+    client_supplied: 'Repuesto traído por cliente',
+};
+
+export const SERVICE_ORDER_ITEM_APPROVAL_LABELS: Record<
+    ServiceOrderItemApprovalStatusCode,
+    string
+> = {
+    approved: 'Aprobado',
+    pending_approval: 'Pendiente de aprobación',
+    rejected: 'Rechazado',
+};
+
+export const INVOICE_STATUS_LABELS: Record<InvoiceStatusCode, string> = {
+    draft: 'Borrador',
+    issued: 'Emitido',
+    cancelled: 'Anulado',
+};
+
+export const INVOICE_PAYMENT_STATUS_LABELS: Record<
+    InvoicePaymentStatusCode,
+    string
+> = {
+    unpaid: 'Pendiente de pago',
+    partial: 'Pago parcial',
+    paid: 'Pagado',
+};
+
+export const INVOICE_ELECTRONIC_STATUS_LABELS: Record<
+    InvoiceElectronicStatusCode,
+    string
+> = {
+    not_applicable: 'No aplica (Interno)',
+    pending: 'Pendiente SUNAT',
+    accepted: 'Aceptado SUNAT',
+    rejected: 'Rechazado SUNAT',
+    voided: 'Comunicado de baja',
+};
+
 export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     auth: 'Autenticación',
     security: 'Seguridad / 2FA',
@@ -337,6 +388,7 @@ export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     inventory: 'Inventario y Kardex',
     purchases: 'Compras',
     service_orders: 'Órdenes de servicio (Taller)',
+    invoices: 'Comprobantes y liquidaciones',
     default: 'General',
 };
 
@@ -381,6 +433,16 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
         'Orden en contingencia offline auditada',
     service_order_photos_uploaded: 'Fotos de inspección re-codificadas',
     service_order_photo_deleted: 'Foto de inspección eliminada',
+    maintenance_kit_created: 'Kit de mantenimiento creado',
+    maintenance_kit_updated: 'Kit de mantenimiento actualizado',
+    maintenance_kit_applied: 'Kit de mantenimiento cargado en orden',
+    service_order_item_added: 'Ítem agregado a orden de servicio',
+    service_order_item_updated: 'Ítem de orden de servicio actualizado',
+    service_order_item_approval_changed: 'Aprobación de ítem actualizada',
+    service_order_item_removed: 'Ítem eliminado de orden de servicio',
+    service_order_discount_applied: 'Descuento autorizado aplicado',
+    service_order_discount_rejected: 'Descuento fuera de tope rechazado',
+    invoice_issued: 'Comprobante emitido por liquidación',
 };
 
 export function getLabel<K extends string>(

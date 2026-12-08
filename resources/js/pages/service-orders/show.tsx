@@ -7,7 +7,9 @@ import {
     Camera,
     ClipboardCheck,
     Clock,
+    FileCheck2,
     History,
+    Layers,
     Loader2,
     Printer,
     RefreshCw,
@@ -54,6 +56,7 @@ import {
     createDefaultInspectionChecklist,
     InspectionChecklistFields,
 } from '@/components/workshop/inspection-checklist-fields';
+import { ServiceOrderItemsPanel } from '@/components/workshop/service-order-items-panel';
 import { AppLayout } from '@/layouts/app-layout';
 import {
     compressInspectionPhoto,
@@ -85,20 +88,36 @@ import type {
     InspectionChecklistKey,
     InspectionChecklistMap,
     InspectionItemStatusCode,
+    MaintenanceKitItemRecord,
     MechanicOption,
+    OrderCatalogProductOption,
+    OrderCatalogServiceOption,
     ServiceOrderDetail,
     ServiceOrderPayerTypeCode,
     ServiceOrderServiceTypeCode,
     ServiceOrderStatusCode,
+    TaxRegimeCode,
 } from '@/types';
 
 type ServiceOrderShowPageProps = {
     order: ServiceOrderDetail;
     allowedTransitions: ServiceOrderStatusCode[];
     mechanics: MechanicOption[];
+    maintenanceKits: MaintenanceKitItemRecord[];
+    catalogProducts: OrderCatalogProductOption[];
+    catalogServices: OrderCatalogServiceOption[];
     canUpdate: boolean;
     canTransition: boolean;
     canCancel: boolean;
+    canSettle: boolean;
+    canViewCosts: boolean;
+    maxDiscountPercent: string;
+    taxContext: {
+        tax_regime: TaxRegimeCode;
+        discriminates_igv: boolean;
+        default_igv_rate: string;
+        currency_symbol: string;
+    };
     receiptPdfUrl: string;
     photoLimits: {
         max_count: number;
@@ -163,7 +182,14 @@ export default function ServiceOrderShow({
     order,
     allowedTransitions,
     mechanics,
+    maintenanceKits,
+    catalogProducts,
+    catalogServices,
     canUpdate,
+    canSettle,
+    canViewCosts,
+    maxDiscountPercent,
+    taxContext,
     receiptPdfUrl,
     photoLimits,
 }: ServiceOrderShowPageProps) {
@@ -502,6 +528,12 @@ export default function ServiceOrderShow({
                     <Badge variant="outline" className="font-mono text-xs">
                         v{order.lock_version}
                     </Badge>
+                    {order.active_invoice && (
+                        <Badge variant="success" className="gap-1 font-mono">
+                            <FileCheck2 className="size-3" />
+                            {order.active_invoice.full_number}
+                        </Badge>
+                    )}
                 </div>
 
                 <Button asChild className="min-h-11 sm:min-h-9">
@@ -715,8 +747,12 @@ export default function ServiceOrderShow({
             </div>
 
             {/* Main tabbed workspace */}
-            <Tabs defaultValue="details">
+            <Tabs defaultValue="items">
                 <TabsList className="w-full justify-start overflow-x-auto">
+                    <TabsTrigger value="items">
+                        <Layers className="size-4" />
+                        Ítems, kits y liquidación ({order.items.length})
+                    </TabsTrigger>
                     <TabsTrigger value="details">
                         <Clock className="size-4" />
                         Detalles y diagnóstico
@@ -731,6 +767,22 @@ export default function ServiceOrderShow({
                         Bitácora de estados ({order.status_logs.length})
                     </TabsTrigger>
                 </TabsList>
+
+                <TabsContent value="items">
+                    <ServiceOrderItemsPanel
+                        order={order}
+                        mechanics={mechanics}
+                        maintenanceKits={maintenanceKits}
+                        catalogProducts={catalogProducts}
+                        catalogServices={catalogServices}
+                        canUpdate={canUpdate}
+                        canSettle={canSettle}
+                        canViewCosts={canViewCosts}
+                        maxDiscountPercent={maxDiscountPercent}
+                        taxContext={taxContext}
+                        onConflict={handleConflictResponse}
+                    />
+                </TabsContent>
 
                 <TabsContent value="details">
                     <Card>

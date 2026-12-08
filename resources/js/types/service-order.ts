@@ -1,8 +1,29 @@
 import type {
+    DocumentSeriesTypeCode,
+    SunatUnitCodeValue,
+    TaxAffectationCode,
+} from './catalog';
+import type {
+    InvoiceElectronicStatusCode,
+    InvoicePaymentStatusCode,
+    InvoiceStatusCode,
+} from './billing';
+import type {
     DocumentTypeCode,
     FuelTypeCode,
     MechanicSpecialtyCode,
 } from './workshop';
+
+export type ServiceOrderItemTypeCode =
+    | 'part_stock'
+    | 'labor'
+    | 'part_external'
+    | 'client_supplied';
+
+export type ServiceOrderItemApprovalStatusCode =
+    | 'approved'
+    | 'pending_approval'
+    | 'rejected';
 
 export type ServiceOrderStatusCode =
     | 'quote'
@@ -164,6 +185,81 @@ export type ServiceOrderInspectionDetail = {
     inspected_at: string;
 };
 
+export type ServiceOrderItemDetail = {
+    id: number;
+    item_type: ServiceOrderItemTypeCode;
+    approval_status: ServiceOrderItemApprovalStatusCode;
+    product_id: number | null;
+    product_sku: string | null;
+    service_id: number | null;
+    service_code: string | null;
+    employee_id: number | null;
+    employee_name: string | null;
+    maintenance_kit_code: string | null;
+    stock_reservation_id: number | null;
+    reservation_status: string | null;
+    description: string;
+    sunat_unit_code: SunatUnitCodeValue;
+    tax_affectation: TaxAffectationCode;
+    quantity: string;
+    unit_price: string;
+    discount_percent: string;
+    discount_amount: string;
+    line_total: string;
+    client_amount: string;
+    is_warranty_covered: boolean;
+    notes: string;
+    cost_price_snapshot?: string | null;
+    internal_cost?: string;
+};
+
+export type ServiceOrderItemsSummary = {
+    approved_client_total: string;
+    pending_client_total: string;
+    warranty_covered_total: string;
+    internal_cost_total?: string;
+    has_pending_approval: boolean;
+    approved_count: number;
+    approved_billable_count: number;
+};
+
+export type ServiceOrderActiveInvoice = {
+    id: number;
+    full_number: string;
+    document_type: DocumentSeriesTypeCode;
+    status: InvoiceStatusCode;
+    payment_status: InvoicePaymentStatusCode;
+    electronic_status: InvoiceElectronicStatusCode;
+    currency_symbol: string;
+    total: string;
+    balance_due: string;
+    issued_at: string;
+    show_url: string;
+    pdf_a4_url: string;
+    pdf_80mm_url: string;
+};
+
+export type OrderCatalogProductOption = {
+    id: number;
+    sku: string;
+    name: string;
+    sunat_unit_code: SunatUnitCodeValue;
+    tax_affectation: TaxAffectationCode;
+    is_fractional: boolean;
+    effective_price: string;
+    available_stock: string;
+    physical_stock: string;
+};
+
+export type OrderCatalogServiceOption = {
+    id: number;
+    code: string;
+    name: string;
+    tax_affectation: TaxAffectationCode;
+    effective_price: string;
+    estimated_minutes: number;
+};
+
 export type ServiceOrderDetail = {
     id: number;
     branch_id: number;
@@ -211,6 +307,21 @@ export type ServiceOrderDetail = {
     inspection: ServiceOrderInspectionDetail | null;
     photos: ServiceOrderPhotoItem[];
     status_logs: ServiceOrderStatusLogItem[];
+    items: ServiceOrderItemDetail[];
+    items_summary: ServiceOrderItemsSummary;
+    active_invoice: ServiceOrderActiveInvoice | null;
+};
+
+export type VehicleTechnicalHistoryPartItem = {
+    description: string;
+    quantity: string;
+    unit_code: string;
+    item_type: ServiceOrderItemTypeCode;
+};
+
+export type VehicleTechnicalHistoryLaborItem = {
+    description: string;
+    mechanic_name: string | null;
 };
 
 export type VehicleTechnicalHistoryItem = {
@@ -227,5 +338,6 @@ export type VehicleTechnicalHistoryItem = {
     reported_issue: string;
     diagnosis_notes: string;
     mechanic_name: string | null;
-    parts_summary: string[];
+    parts_summary: VehicleTechnicalHistoryPartItem[];
+    labor_summary: VehicleTechnicalHistoryLaborItem[];
 };

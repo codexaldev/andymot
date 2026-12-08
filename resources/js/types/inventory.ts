@@ -6,6 +6,7 @@ export type StockMovementTypeCode =
     | 'direct_in'
     | 'direct_out'
     | 'reservation_commit_out'
+    | 'warranty_out'
     | 'customer_return_in'
     | 'supplier_return_out'
     | 'adjustment_in'
