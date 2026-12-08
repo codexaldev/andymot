@@ -48,6 +48,8 @@ final class SettleServiceOrderRequest extends FormRequest
             'payment_term_id' => ['nullable', 'integer', Rule::exists('payment_terms', 'id')],
             'due_date' => ['nullable', 'date'],
             'notes' => ['nullable', 'string', 'max:500'],
+            'idempotency_key' => ['nullable', 'string', 'max:80'],
+            'generic_consumer' => ['sometimes', 'boolean'],
         ];
     }
 }

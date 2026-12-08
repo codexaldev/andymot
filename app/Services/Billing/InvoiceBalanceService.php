@@ -79,6 +79,7 @@ final readonly class InvoiceBalanceService
 
         $paidMap = $this->activeInvoiceAllocationsMap($ids);
         $returnsMap = $this->invoiceReturnsMap($ids);
+        $creditNotesMap = $this->electronicCreditNotesMap($ids);
         $today = CarbonImmutable::now((string) config('app.timezone', 'America/Lima'))->startOfDay();
 
         $results = [];
@@ -89,9 +90,13 @@ final readonly class InvoiceBalanceService
                 'credit_applied_total' => '0.00',
                 'refunded_total' => '0.00',
             ];
+            $creditNotesTotal = $creditNotesMap[$id] ?? '0.00';
+
+            $combinedReturned = $this->calculator->add($ret['returned_total'], $creditNotesTotal, DecimalCalculator::SCALE_TOTAL);
+            $combinedCreditApplied = $this->calculator->add($ret['credit_applied_total'], $creditNotesTotal, DecimalCalculator::SCALE_TOTAL);
 
             $total = $this->calculator->roundTotal($invoice->total);
-            $netTotal = $this->calculator->subtract($total, $ret['returned_total'], DecimalCalculator::SCALE_TOTAL);
+            $netTotal = $this->calculator->subtract($total, $combinedReturned, DecimalCalculator::SCALE_TOTAL);
             if ($this->calculator->isNegative($netTotal)) {
                 $netTotal = '0.00';
             }
@@ -99,13 +104,16 @@ final readonly class InvoiceBalanceService
             if (
                 $invoice->status === InvoiceStatus::Cancelled
                 || $invoice->document_type === DocumentSeriesType::Quote
+                || $invoice->document_type->isCreditNote()
             ) {
                 $balanceDue = '0.00';
-                $paymentStatus = InvoicePaymentStatus::Unpaid;
+                $paymentStatus = $invoice->document_type->isCreditNote()
+                    ? InvoicePaymentStatus::Paid
+                    : InvoicePaymentStatus::Unpaid;
                 $isOverdue = false;
                 $daysOverdue = 0;
             } else {
-                $afterCredit = $this->calculator->subtract($total, $ret['credit_applied_total'], DecimalCalculator::SCALE_TOTAL);
+                $afterCredit = $this->calculator->subtract($total, $combinedCreditApplied, DecimalCalculator::SCALE_TOTAL);
                 $rawBalance = $this->calculator->subtract($afterCredit, $paid, DecimalCalculator::SCALE_TOTAL);
                 $balanceDue = $this->calculator->isNegative($rawBalance) ? '0.00' : $rawBalance;
 
@@ -134,8 +142,8 @@ final readonly class InvoiceBalanceService
 
             $results[$id] = [
                 'paid_amount' => $paid,
-                'returned_total' => $ret['returned_total'],
-                'credit_applied_total' => $ret['credit_applied_total'],
+                'returned_total' => $combinedReturned,
+                'credit_applied_total' => $combinedCreditApplied,
                 'refunded_total' => $ret['refunded_total'],
                 'net_total' => $netTotal,
                 'balance_due' => $balanceDue,
@@ -316,6 +324,41 @@ final readonly class InvoiceBalanceService
             $invoiceId = $row->getAttribute('invoice_id');
             if (is_numeric($invoiceId)) {
                 $map[(int) $invoiceId] = $this->calculator->roundTotal(is_scalar($raw) ? (string) $raw : '0.00');
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Sums active Electronic Credit Notes linked via `related_invoice_id` without mutating the origin invoice.
+     *
+     * @param  list<int>  $invoiceIds
+     * @return array<int, string>
+     */
+    private function electronicCreditNotesMap(array $invoiceIds): array
+    {
+        $rows = Invoice::query()
+            ->withoutBranchScope()
+            ->whereIn('related_invoice_id', $invoiceIds)
+            ->whereIn('document_type', [
+                DocumentSeriesType::CreditNoteFactura->value,
+                DocumentSeriesType::CreditNoteBoleta->value,
+            ])
+            ->where('status', '!=', InvoiceStatus::Cancelled->value)
+            ->select([
+                'related_invoice_id',
+                DB::raw('SUM(total) as total_credited'),
+            ])
+            ->groupBy('related_invoice_id')
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $relatedId = $row->getAttribute('related_invoice_id');
+            $rawTotal = $row->getAttribute('total_credited');
+            if (is_numeric($relatedId)) {
+                $map[(int) $relatedId] = $this->calculator->roundTotal(is_scalar($rawTotal) ? (string) $rawTotal : '0.00');
             }
         }
 

@@ -203,8 +203,21 @@
     <div class="divider"></div>
 
     <div class="footer">
+        @if ($relatedFullNumber)
+            <div class="bold">Ref.: {{ $relatedFullNumber }} (Mot. {{ $invoice->sunat_note_reason_code }})</div>
+        @endif
         @if ($isInternalNote)
             <div>Documento interno de taller. No válido para crédito fiscal SUNAT.</div>
+        @elseif ($isElectronic)
+            @if ($qrDataUri !== null)
+                <div style="margin: 5pt auto;">
+                    <img src="{{ $qrDataUri }}" alt="QR SUNAT" style="width: 74pt; height: 74pt; display: block; margin: 0 auto;">
+                </div>
+            @endif
+            @if ($digestHash)
+                <div class="mono" style="font-size: 5.8pt; word-break: break-all;">Hash: {{ $digestHash }}</div>
+            @endif
+            <div style="margin-top: 2pt;">Representación impresa de {{ $documentTitle }}.</div>
         @endif
         @if ($company->receipt_footer)
             <div style="margin-top: 3pt;">{{ $company->receipt_footer }}</div>

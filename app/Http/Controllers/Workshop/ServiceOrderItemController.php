@@ -155,6 +155,8 @@ final class ServiceOrderItemController extends Controller
             paymentCondition: $paymentCondition,
             paymentTermId: $paymentTermId,
             dueDate: $dueDate,
+            idempotencyKey: $request->filled('idempotency_key') ? $request->string('idempotency_key')->toString() : null,
+            genericConsumer: $request->boolean('generic_consumer'),
         );
 
         return redirect()

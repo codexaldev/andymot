@@ -190,7 +190,10 @@ final readonly class PaymentService
                 }
             }
 
-            if (! Client::query()->whereKey($clientId)->exists()) {
+            $allowGenericClient = $clientId === null
+                && collect($validatedAllocations)->every(static fn (array $entry): bool => $entry['invoice']->client_id === null);
+
+            if (! $allowGenericClient && ($clientId === null || ! Client::query()->whereKey($clientId)->exists())) {
                 throw ValidationException::withMessages([
                     'client_id' => 'Debes indicar un cliente válido para el pago.',
                 ]);

@@ -20,7 +20,10 @@ final class StorePosSaleRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $clientId = $this->input('client_id');
+
         $this->merge([
+            'client_id' => $clientId === '' || $clientId === 'generic' ? null : $clientId,
             'payment_term_id' => $this->input('payment_term_id') === '' ? null : $this->input('payment_term_id'),
             'due_date' => $this->input('due_date') === '' ? null : $this->input('due_date'),
         ]);
@@ -42,7 +45,9 @@ final class StorePosSaleRequest extends FormRequest
                     DocumentSeriesType::Factura->value,
                 ]),
             ],
-            'client_id' => ['required', 'integer', Rule::exists('clients', 'id')],
+            'client_id' => ['nullable', 'integer', Rule::exists('clients', 'id')],
+            'generic_consumer' => ['sometimes', 'boolean'],
+            'idempotency_key' => ['nullable', 'string', 'max:80'],
             'payment_condition' => ['required', 'string', Rule::enum(PaymentCondition::class)],
             'payment_term_id' => ['nullable', 'integer', Rule::exists('payment_terms', 'id')],
             'due_date' => ['nullable', 'date'],

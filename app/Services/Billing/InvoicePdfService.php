@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Billing;
 
+use App\Models\ElectronicDocument;
 use App\Models\Invoice;
 use App\Services\CompanySettingsService;
+use App\Services\ElectronicInvoicing\ElectronicQrGenerator;
+use App\Services\ElectronicInvoicing\TaxDocumentCalculator;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Barryvdh\DomPDF\PDF as DomPdfWrapper;
 use Illuminate\Support\Facades\File;
@@ -40,6 +43,8 @@ final readonly class InvoicePdfService
     public function __construct(
         private CompanySettingsService $companySettingsService,
         private InvoiceBalanceService $balanceService,
+        private TaxDocumentCalculator $taxCalculator,
+        private ElectronicQrGenerator $qrGenerator,
     ) {}
 
     public function buildA4(Invoice $invoice): DomPdfWrapper
@@ -57,7 +62,8 @@ final readonly class InvoicePdfService
     {
         $viewData = $this->prepareViewData($invoice);
         $itemsCount = $invoice->items->count();
-        $estimatedHeightPt = max(560, 440 + ($itemsCount * 30) + ($viewData['logoDataUri'] !== null ? 55 : 0));
+        $qrExtraPt = $viewData['qrDataUri'] !== null ? 105 : 0;
+        $estimatedHeightPt = max(560, 440 + ($itemsCount * 30) + ($viewData['logoDataUri'] !== null ? 55 : 0) + $qrExtraPt);
 
         return Pdf::loadView('pdf.invoice-80mm', $viewData)
             ->setPaper([0, 0, self::THERMAL_80MM_WIDTH_PT, $estimatedHeightPt])
@@ -75,6 +81,12 @@ final readonly class InvoicePdfService
             'branch',
             'client',
             'issuer',
+            'electronicDocument' => static function ($query): void {
+                $query->withoutBranchScope();
+            },
+            'relatedInvoice' => static function ($query): void {
+                $query->withoutBranchScope()->select(['id', 'branch_id', 'document_type', 'full_number', 'issued_at']);
+            },
             'serviceOrder' => static function ($query): void {
                 $query->withoutBranchScope()->with('vehicle');
             },
@@ -93,7 +105,15 @@ final readonly class InvoicePdfService
 
         $documentTitle = self::DOCUMENT_TYPE_LABELS[$invoice->document_type->value] ?? 'COMPROBANTE';
         $isInternalNote = $invoice->document_type->isInternal();
+        $isElectronic = $invoice->document_type->isElectronicSunat();
         $balance = $this->balanceService->summarizeInvoice($invoice);
+
+        $electronicDoc = $invoice->electronicDocument instanceof ElectronicDocument ? $invoice->electronicDocument : null;
+        $digestHash = $electronicDoc?->digest_hash;
+        $qrPayload = $isElectronic
+            ? ($electronicDoc?->qr_payload ?: $this->taxCalculator->buildSunatQrPayload($company, $invoice, $digestHash))
+            : null;
+        $qrDataUri = $qrPayload !== null ? $this->qrGenerator->toPngDataUri($qrPayload, 140) : null;
 
         return [
             'company' => $company,
@@ -101,6 +121,10 @@ final readonly class InvoicePdfService
             'invoice' => $invoice,
             'documentTitle' => $documentTitle,
             'isInternalNote' => $isInternalNote,
+            'isElectronic' => $isElectronic,
+            'digestHash' => $digestHash,
+            'qrDataUri' => $qrDataUri,
+            'relatedFullNumber' => $invoice->relatedInvoice?->full_number,
             'discriminatesIgv' => $invoice->tax_regime_snapshot->discriminatesIgv(),
             'paymentStatusLabel' => self::PAYMENT_STATUS_LABELS[$balance['payment_status']->value],
             'derivedPaidAmount' => $balance['paid_amount'],

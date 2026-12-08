@@ -28,6 +28,8 @@ use App\Services\Billing\PaymentService;
 use App\Services\CatalogPriceResolver;
 use App\Services\CompanySettingsService;
 use App\Services\DocumentNumberGenerator;
+use App\Services\ElectronicInvoicing\ElectronicDispatchService;
+use App\Services\ElectronicInvoicing\TaxDocumentCalculator;
 use App\Services\InventoryService;
 use App\Support\Branch\BranchContext;
 use App\Support\Math\DecimalCalculator;
@@ -48,6 +50,8 @@ final readonly class PosService
         private DocumentNumberGenerator $documentNumberGenerator,
         private CompanySettingsService $companySettingsService,
         private PaymentService $paymentService,
+        private TaxDocumentCalculator $taxCalculator,
+        private ElectronicDispatchService $electronicDispatchService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
     ) {}
@@ -137,13 +141,23 @@ final readonly class PosService
         $branchId = $explicitBranchId ?? $this->branchContext->requireBranchId();
         $documentType = DocumentSeriesType::from((string) ($data['document_type'] ?? DocumentSeriesType::InternalSaleNote->value));
 
-        if (! in_array($documentType, [DocumentSeriesType::InternalSaleNote, DocumentSeriesType::Quote], true)) {
+        if (! in_array($documentType, [
+            DocumentSeriesType::InternalSaleNote,
+            DocumentSeriesType::Quote,
+            DocumentSeriesType::Boleta,
+            DocumentSeriesType::Factura,
+        ], true)) {
             throw ValidationException::withMessages([
                 'document_type' => InvoiceException::unsupportedSettlementDocumentType($documentType->value)->getMessage(),
             ]);
         }
 
         $isQuote = $documentType === DocumentSeriesType::Quote;
+        $isElectronic = $documentType->isElectronicSunat();
+        $cleanIdempotencyKey = isset($data['idempotency_key']) && is_string($data['idempotency_key']) && trim($data['idempotency_key']) !== ''
+            ? trim($data['idempotency_key'])
+            : null;
+        $allowGenericBoleta = (bool) ($data['generic_consumer'] ?? false);
 
         $rawItems = is_array($data['items'] ?? null) ? array_values($data['items']) : [];
         if ($rawItems === []) {
@@ -222,9 +236,18 @@ final readonly class PosService
         // Deterministic sort by product_id to prevent row-lock deadlocks across concurrent POS checkouts.
         usort($normalizedLines, static fn (array $a, array $b): int => $a['product_id'] <=> $b['product_id']);
 
-        $clientId = isset($data['client_id']) && is_numeric($data['client_id']) ? (int) $data['client_id'] : 0;
-        $client = Client::query()->where('is_active', true)->find($clientId);
-        if (! $client instanceof Client) {
+        $clientId = isset($data['client_id']) && is_numeric($data['client_id']) && (int) $data['client_id'] > 0
+            ? (int) $data['client_id']
+            : null;
+        $client = $clientId !== null ? Client::query()->where('is_active', true)->find($clientId) : null;
+
+        if ($clientId !== null && ! $client instanceof Client) {
+            throw ValidationException::withMessages([
+                'client_id' => 'El cliente seleccionado no existe o está inactivo.',
+            ]);
+        }
+
+        if ($client === null && $documentType !== DocumentSeriesType::Boleta) {
             throw ValidationException::withMessages([
                 'client_id' => 'Debes seleccionar un cliente activo para emitir el comprobante POS.',
             ]);
@@ -250,6 +273,9 @@ final readonly class PosService
             $branchId,
             $documentType,
             $isQuote,
+            $isElectronic,
+            $cleanIdempotencyKey,
+            $allowGenericBoleta,
             $normalizedLines,
             $client,
             $paymentCondition,
@@ -262,25 +288,22 @@ final readonly class PosService
             $immediatePayments,
             $data,
         ): Invoice {
-            $generated = $this->documentNumberGenerator->next(
-                branchId: $branchId,
-                documentType: $documentType,
-                actor: $actor,
-                context: [
-                    'origin' => InvoiceOrigin::Pos->value,
-                    'client_id' => $client->id,
-                ],
-            );
+            if ($cleanIdempotencyKey !== null) {
+                $existing = Invoice::query()
+                    ->withoutBranchScope()
+                    ->where('branch_id', $branchId)
+                    ->where('idempotency_key', $cleanIdempotencyKey)
+                    ->lockForUpdate()
+                    ->first();
 
-            $invoiceItemPayloads = [];
-            $taxableParts = [];
-            $exemptParts = [];
-            $unaffectedParts = [];
-            $discountParts = [];
-            $subtotalParts = [];
-            $taxParts = [];
-            $totalParts = [];
-            $internalCostParts = [];
+                if ($existing instanceof Invoice) {
+                    return $existing->load(['branch', 'client', 'items', 'allocations.payment', 'electronicDocument']);
+                }
+            }
+
+            // Pre-resolve products and calculate total BEFORE consuming correlative or stock so SUNAT validation rejections leave 0 side effects.
+            $resolvedLines = [];
+            $preTotalParts = [];
 
             foreach ($normalizedLines as $index => $line) {
                 $product = Product::query()
@@ -304,12 +327,60 @@ final readonly class PosService
                     ]);
                 }
 
-                // Authoritative server-side price lookup (strictly ignores client payload prices — CA-08A-04).
                 $unitPrice = $this->priceResolver->resolveProductPrice($product, $branchId)['effective_price'];
                 $gross = $this->calculator->multiply($line['quantity'], $unitPrice, DecimalCalculator::SCALE_TOTAL);
                 $discountAmount = $this->calculator->percentage($gross, $line['discount_percent'], DecimalCalculator::SCALE_TOTAL);
                 $lineTotal = $this->calculator->subtract($gross, $discountAmount, DecimalCalculator::SCALE_TOTAL);
                 $effectiveUnitPrice = $this->calculator->divide($lineTotal, $line['quantity'], DecimalCalculator::SCALE_UNIT);
+
+                $preTotalParts[] = $lineTotal;
+                $resolvedLines[] = [
+                    'index' => $index,
+                    'product' => $product,
+                    'quantity' => $line['quantity'],
+                    'discount_percent' => $line['discount_percent'],
+                    'discount_amount' => $discountAmount,
+                    'line_total' => $lineTotal,
+                    'effective_unit_price' => $effectiveUnitPrice,
+                ];
+            }
+
+            $estimatedTotal = $this->calculator->sum($preTotalParts, DecimalCalculator::SCALE_TOTAL);
+
+            $buyer = $this->taxCalculator->validateAndResolveBuyer(
+                company: $company,
+                documentType: $documentType,
+                client: $client,
+                totalPen: $estimatedTotal,
+                allowGenericBoleta: $allowGenericBoleta,
+            );
+
+            $generated = $this->documentNumberGenerator->next(
+                branchId: $branchId,
+                documentType: $documentType,
+                actor: $actor,
+                context: [
+                    'origin' => InvoiceOrigin::Pos->value,
+                    'client_id' => $buyer['client_id'],
+                ],
+            );
+
+            $invoiceItemPayloads = [];
+            $taxableParts = [];
+            $exemptParts = [];
+            $unaffectedParts = [];
+            $discountParts = [];
+            $subtotalParts = [];
+            $taxParts = [];
+            $totalParts = [];
+            $internalCostParts = [];
+
+            foreach ($resolvedLines as $resolved) {
+                $index = $resolved['index'];
+                $product = $resolved['product'];
+                $lineTotal = $resolved['line_total'];
+                $effectiveUnitPrice = $resolved['effective_unit_price'];
+                $discountAmount = $resolved['discount_amount'];
 
                 $costSnapshot = null;
                 $internalCost = '0.0000';
@@ -319,7 +390,7 @@ final readonly class PosService
                         $movement = $this->inventoryService->directOut(
                             branchId: $branchId,
                             productId: $product->id,
-                            quantity: $line['quantity'],
+                            quantity: $resolved['quantity'],
                             actor: $actor,
                             referenceType: 'pos_invoice',
                             referenceId: null,
@@ -337,33 +408,26 @@ final readonly class PosService
                     $internalCost = $movement->total_cost;
                 }
 
-                if (
-                    $discriminatesIgv
-                    && $product->tax_affectation === TaxAffectation::Taxed
-                    && $this->calculator->isPositive($lineTotal)
-                ) {
-                    $split = $this->calculator->extractTaxFromGross($lineTotal, $defaultIgvRate);
-                    $unitBase = $this->calculator->unitBaseFromGross($effectiveUnitPrice, $defaultIgvRate);
-                    $taxableParts[] = $split['base'];
-                } else {
-                    $split = [
-                        'base' => $lineTotal,
-                        'tax' => '0.00',
-                        'total' => $lineTotal,
-                    ];
-                    $unitBase = $this->calculator->roundTaxBase($effectiveUnitPrice);
+                $breakdown = $this->taxCalculator->calculateLineBreakdown(
+                    effectiveUnitPrice: $effectiveUnitPrice,
+                    lineTotal: $lineTotal,
+                    taxAffectation: $product->tax_affectation,
+                    discriminatesIgv: $discriminatesIgv,
+                    igvRatePercent: $defaultIgvRate,
+                );
 
-                    if ($product->tax_affectation === TaxAffectation::Exempt) {
-                        $exemptParts[] = $lineTotal;
-                    } else {
-                        $unaffectedParts[] = $lineTotal;
-                    }
+                if ($discriminatesIgv && $product->tax_affectation === TaxAffectation::Taxed && $this->calculator->isPositive($lineTotal)) {
+                    $taxableParts[] = $breakdown['line_subtotal'];
+                } elseif ($product->tax_affectation === TaxAffectation::Exempt) {
+                    $exemptParts[] = $breakdown['line_subtotal'];
+                } else {
+                    $unaffectedParts[] = $breakdown['line_subtotal'];
                 }
 
                 $discountParts[] = $discountAmount;
-                $subtotalParts[] = $split['base'];
-                $taxParts[] = $split['tax'];
-                $totalParts[] = $split['total'];
+                $subtotalParts[] = $breakdown['line_subtotal'];
+                $taxParts[] = $breakdown['line_tax'];
+                $totalParts[] = $breakdown['line_total'];
                 $internalCostParts[] = $this->calculator->roundTotal($internalCost);
 
                 $invoiceItemPayloads[] = [
@@ -377,14 +441,14 @@ final readonly class PosService
                     'description' => $product->name,
                     'sunat_unit_code' => $product->sunat_unit_code,
                     'tax_affectation' => $product->tax_affectation,
-                    'quantity' => $line['quantity'],
+                    'quantity' => $resolved['quantity'],
                     'unit_price' => $effectiveUnitPrice,
-                    'unit_base' => $unitBase,
-                    'discount_percent' => $line['discount_percent'],
+                    'unit_base' => $breakdown['unit_base'],
+                    'discount_percent' => $resolved['discount_percent'],
                     'discount_amount' => $discountAmount,
-                    'line_subtotal' => $split['base'],
-                    'line_tax' => $split['tax'],
-                    'line_total' => $split['total'],
+                    'line_subtotal' => $breakdown['line_subtotal'],
+                    'line_tax' => $breakdown['line_tax'],
+                    'line_total' => $breakdown['line_total'],
                     'cost_price_snapshot' => $costSnapshot,
                     'internal_cost' => $internalCost,
                     'is_warranty_covered' => false,
@@ -406,14 +470,15 @@ final readonly class PosService
                 'series' => $generated->series,
                 'correlative' => $generated->correlative,
                 'full_number' => $generated->formattedNumber,
-                'client_id' => $client->id,
-                'client_document_type' => $client->document_type,
-                'client_document_number' => $client->document_number,
-                'client_name' => $client->full_name,
-                'client_address' => $client->address,
+                'idempotency_key' => $cleanIdempotencyKey,
+                'client_id' => $buyer['client_id'],
+                'client_document_type' => $buyer['client_document_type'],
+                'client_document_number' => $buyer['client_document_number'],
+                'client_name' => $buyer['client_name'],
+                'client_address' => $buyer['client_address'],
                 'status' => $isQuote ? InvoiceStatus::Draft : InvoiceStatus::Issued,
                 'payment_status' => $this->calculator->isZero($total) ? InvoicePaymentStatus::Paid : InvoicePaymentStatus::Unpaid,
-                'electronic_status' => InvoiceElectronicStatus::NotApplicable,
+                'electronic_status' => $isElectronic ? InvoiceElectronicStatus::Pending : InvoiceElectronicStatus::NotApplicable,
                 'payment_condition' => $paymentCondition,
                 'payment_term_id' => $paymentTermId,
                 'due_date' => $dueDate,
@@ -445,6 +510,10 @@ final readonly class PosService
                 ]);
             }
 
+            if ($isElectronic) {
+                $this->electronicDispatchService->registerPendingAndQueue($invoice);
+            }
+
             // Record any immediate payments & allocations inside the same transaction (without mutating invoice).
             foreach ($immediatePayments as $paymentRow) {
                 if (! is_array($paymentRow)) {
@@ -459,7 +528,7 @@ final readonly class PosService
                 $this->paymentService->recordCustomerPayment(
                     actor: $actor,
                     data: [
-                        'client_id' => $client->id,
+                        'client_id' => $buyer['client_id'],
                         'payment_method' => $paymentRow['payment_method'] ?? 'cash',
                         'bank_id' => $paymentRow['bank_id'] ?? null,
                         'yape_account_id' => $paymentRow['yape_account_id'] ?? null,
@@ -498,7 +567,7 @@ final readonly class PosService
                 branchId: $branchId,
             );
 
-            return $invoice->load(['branch', 'client', 'items', 'allocations.payment']);
+            return $invoice->load(['branch', 'client', 'items', 'allocations.payment', 'electronicDocument']);
         });
     }
 

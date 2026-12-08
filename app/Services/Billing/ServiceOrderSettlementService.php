@@ -31,6 +31,8 @@ use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\CompanySettingsService;
 use App\Services\DocumentNumberGenerator;
+use App\Services\ElectronicInvoicing\ElectronicDispatchService;
+use App\Services\ElectronicInvoicing\TaxDocumentCalculator;
 use App\Services\InventoryService;
 use App\Support\Math\DecimalCalculator;
 use Carbon\CarbonImmutable;
@@ -55,6 +57,8 @@ final readonly class ServiceOrderSettlementService
         private DocumentNumberGenerator $documentNumberGenerator,
         private CompanySettingsService $companySettingsService,
         private PaymentService $paymentService,
+        private TaxDocumentCalculator $taxCalculator,
+        private ElectronicDispatchService $electronicDispatchService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
     ) {}
@@ -68,12 +72,16 @@ final readonly class ServiceOrderSettlementService
         PaymentCondition $paymentCondition = PaymentCondition::Cash,
         ?int $paymentTermId = null,
         ?string $dueDate = null,
+        ?string $idempotencyKey = null,
+        bool $genericConsumer = false,
     ): Invoice {
-        if ($documentType !== DocumentSeriesType::InternalSaleNote) {
+        if (! in_array($documentType, [DocumentSeriesType::InternalSaleNote, DocumentSeriesType::Boleta, DocumentSeriesType::Factura], true)) {
             throw ValidationException::withMessages([
                 'document_type' => InvoiceException::unsupportedSettlementDocumentType($documentType->value)->getMessage(),
             ]);
         }
+
+        $cleanIdempotencyKey = is_string($idempotencyKey) && trim($idempotencyKey) !== '' ? trim($idempotencyKey) : null;
 
         $company = $this->companySettingsService->getSetting();
         $discriminatesIgv = $company->tax_regime->discriminatesIgv();
@@ -90,11 +98,25 @@ final readonly class ServiceOrderSettlementService
             $paymentCondition,
             $paymentTermId,
             $resolvedDueDate,
+            $cleanIdempotencyKey,
+            $genericConsumer,
             $company,
             $discriminatesIgv,
             $defaultIgvRate,
             $now,
         ): Invoice {
+            if ($cleanIdempotencyKey !== null) {
+                $idempotentExisting = Invoice::query()
+                    ->withoutBranchScope()
+                    ->where('branch_id', $serviceOrder->branch_id)
+                    ->where('idempotency_key', $cleanIdempotencyKey)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($idempotentExisting instanceof Invoice) {
+                    return $idempotentExisting->load(['branch', 'client', 'serviceOrder.vehicle', 'items', 'allocations.payment', 'electronicDocument']);
+                }
+            }
             $locked = ServiceOrder::query()
                 ->withoutBranchScope()
                 ->with(['client', 'vehicle'])
@@ -291,6 +313,19 @@ final readonly class ServiceOrderSettlementService
                 ]);
             }
 
+            $subtotal = $this->calculator->sum($subtotalParts, DecimalCalculator::SCALE_TOTAL);
+            $taxAmount = $this->calculator->sum($taxParts, DecimalCalculator::SCALE_TOTAL);
+            $total = $this->calculator->sum($totalParts, DecimalCalculator::SCALE_TOTAL);
+            $internalCostTotal = $this->calculator->sum($internalCostParts, DecimalCalculator::SCALE_TOTAL);
+
+            $buyer = $this->taxCalculator->validateAndResolveBuyer(
+                company: $company,
+                documentType: $documentType,
+                client: $locked->client,
+                totalPen: $total,
+                allowGenericBoleta: $genericConsumer,
+            );
+
             $generated = $this->documentNumberGenerator->next(
                 branchId: $locked->branch_id,
                 documentType: $documentType,
@@ -301,10 +336,7 @@ final readonly class ServiceOrderSettlementService
                 ],
             );
 
-            $subtotal = $this->calculator->sum($subtotalParts, DecimalCalculator::SCALE_TOTAL);
-            $taxAmount = $this->calculator->sum($taxParts, DecimalCalculator::SCALE_TOTAL);
-            $total = $this->calculator->sum($totalParts, DecimalCalculator::SCALE_TOTAL);
-            $internalCostTotal = $this->calculator->sum($internalCostParts, DecimalCalculator::SCALE_TOTAL);
+            $isElectronic = $documentType->isElectronicSunat();
             $paymentStatus = $this->calculator->isZero($total)
                 ? InvoicePaymentStatus::Paid
                 : InvoicePaymentStatus::Unpaid;
@@ -318,14 +350,15 @@ final readonly class ServiceOrderSettlementService
                 'series' => $generated->series,
                 'correlative' => $generated->correlative,
                 'full_number' => $generated->formattedNumber,
-                'client_id' => $locked->client_id,
-                'client_document_type' => $locked->client->document_type,
-                'client_document_number' => $locked->client->document_number,
-                'client_name' => $locked->client->full_name,
-                'client_address' => $locked->client->address,
+                'idempotency_key' => $cleanIdempotencyKey,
+                'client_id' => $buyer['client_id'],
+                'client_document_type' => $buyer['client_document_type'],
+                'client_document_number' => $buyer['client_document_number'],
+                'client_name' => $buyer['client_name'],
+                'client_address' => $buyer['client_address'],
                 'status' => InvoiceStatus::Issued,
                 'payment_status' => $paymentStatus,
-                'electronic_status' => InvoiceElectronicStatus::NotApplicable,
+                'electronic_status' => $isElectronic ? InvoiceElectronicStatus::Pending : InvoiceElectronicStatus::NotApplicable,
                 'payment_condition' => $paymentCondition,
                 'payment_term_id' => $paymentTermId,
                 'due_date' => $resolvedDueDate,
@@ -353,6 +386,10 @@ final readonly class ServiceOrderSettlementService
                     ...$payload,
                     'invoice_id' => $invoice->id,
                 ]);
+            }
+
+            if ($isElectronic) {
+                $this->electronicDispatchService->registerPendingAndQueue($invoice);
             }
 
             // Auto-allocate any active service-order advances to this invoice without mutating the invoice row (CA-08A-01 / CA-08A-02).
@@ -409,7 +446,7 @@ final readonly class ServiceOrderSettlementService
                 branchId: $locked->branch_id,
             );
 
-            return $invoice->load(['branch', 'client', 'serviceOrder.vehicle', 'items', 'allocations.payment']);
+            return $invoice->load(['branch', 'client', 'serviceOrder.vehicle', 'items', 'allocations.payment', 'electronicDocument']);
         });
     }
 

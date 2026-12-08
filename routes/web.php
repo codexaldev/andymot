@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
+use App\Http\Controllers\Billing\ElectronicInvoiceController;
 use App\Http\Controllers\Billing\InvoiceController;
 use App\Http\Controllers\Billing\InvoiceReturnController;
 use App\Http\Controllers\Billing\PaymentCatalogController;
@@ -28,6 +29,7 @@ use App\Http\Controllers\Settings\BackupController;
 use App\Http\Controllers\Settings\BranchController;
 use App\Http\Controllers\Settings\CompanySettingController;
 use App\Http\Controllers\Settings\DocumentSeriesController;
+use App\Http\Controllers\Settings\ElectronicInvoicingSettingsController;
 use App\Http\Controllers\Settings\PasswordController;
 use App\Http\Controllers\Settings\TaxRateController;
 use App\Http\Controllers\Settings\TwoFactorController;
@@ -190,6 +192,26 @@ Route::middleware(['auth', 'active'])->group(function (): void {
         Route::post('/invoices/{invoice}/returns', [InvoiceReturnController::class, 'store'])
             ->middleware(['branch.operational', 'permission:returns.create'])
             ->name('invoices.returns.store');
+        Route::get('/invoices/{invoice}/electronic/xml', [ElectronicInvoiceController::class, 'downloadXml'])
+            ->middleware(['permission:invoices.view'])
+            ->name('invoices.electronic.xml');
+        Route::get('/invoices/{invoice}/electronic/cdr', [ElectronicInvoiceController::class, 'downloadCdr'])
+            ->middleware(['permission:invoices.view'])
+            ->name('invoices.electronic.cdr');
+        Route::middleware(['branch.operational'])->group(function (): void {
+            Route::post('/invoices/{invoice}/electronic/resend', [ElectronicInvoiceController::class, 'resend'])
+                ->middleware(['permission:electronic_invoicing.resend'])
+                ->name('invoices.electronic.resend');
+            Route::post('/invoices/{invoice}/electronic/credit-notes', [ElectronicInvoiceController::class, 'storeCreditNote'])
+                ->middleware(['permission:electronic_invoicing.emit_notes'])
+                ->name('invoices.electronic.credit-notes.store');
+            Route::post('/invoices/{invoice}/electronic/debit-notes', [ElectronicInvoiceController::class, 'storeDebitNote'])
+                ->middleware(['permission:electronic_invoicing.emit_notes'])
+                ->name('invoices.electronic.debit-notes.store');
+            Route::post('/invoices/{invoice}/electronic/void', [ElectronicInvoiceController::class, 'storeVoid'])
+                ->middleware(['permission:electronic_invoicing.void'])
+                ->name('invoices.electronic.void.store');
+        });
 
         Route::get('/payments', [PaymentController::class, 'index'])
             ->middleware(['permission:payments.view'])
@@ -415,6 +437,15 @@ Route::middleware(['auth', 'active'])->group(function (): void {
             Route::middleware(['can:manage-backups'])->group(function (): void {
                 Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');
                 Route::post('/backups/run', [BackupController::class, 'run'])->name('backups.run');
+            });
+
+            Route::middleware(['can:manage-electronic-invoicing'])->group(function (): void {
+                Route::get('/electronic-invoicing', [ElectronicInvoicingSettingsController::class, 'edit'])
+                    ->name('electronic-invoicing.edit');
+                Route::post('/electronic-invoicing', [ElectronicInvoicingSettingsController::class, 'update'])
+                    ->name('electronic-invoicing.update');
+                Route::post('/electronic-invoicing/test-connection', [ElectronicInvoicingSettingsController::class, 'testConnection'])
+                    ->name('electronic-invoicing.test-connection');
             });
         });
     });

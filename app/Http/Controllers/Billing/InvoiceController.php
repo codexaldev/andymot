@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Billing;
 
 use App\Enums\DocumentSeriesType;
+use App\Enums\InvoiceElectronicStatus;
 use App\Enums\InvoiceStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Bank;
+use App\Models\ElectronicDocument;
+use App\Models\ElectronicVoidRequest;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\InvoiceReturn;
@@ -260,6 +263,18 @@ final class InvoiceController extends Controller
             'branch:id,code,name,address,phone',
             'paymentTerm:id,name,days',
             'issuer:id,name',
+            'electronicDocument' => static function ($q): void {
+                $q->withoutBranchScope()->with('attemptLogs');
+            },
+            'relatedInvoice' => static function ($q): void {
+                $q->withoutBranchScope()->select(['id', 'branch_id', 'document_type', 'full_number']);
+            },
+            'childNotes' => static function ($q): void {
+                $q->withoutBranchScope()->select(['id', 'branch_id', 'related_invoice_id', 'document_type', 'full_number', 'total', 'electronic_status', 'sunat_note_reason_code', 'issued_at']);
+            },
+            'voidRequests' => static function ($q): void {
+                $q->withoutBranchScope()->with('requester:id,name');
+            },
             'serviceOrder' => static function ($q): void {
                 $q->withoutBranchScope()->with('vehicle:id,plate,vin,brand,model,color');
             },
@@ -435,6 +450,52 @@ final class InvoiceController extends Controller
             ])->values()->all(),
             'pdf_a4_url' => route('invoices.pdf', ['invoice' => $invoice->id, 'format' => 'a4']),
             'pdf_80mm_url' => route('invoices.pdf', ['invoice' => $invoice->id, 'format' => '80mm']),
+            'related_invoice' => $invoice->relatedInvoice instanceof Invoice ? [
+                'id' => $invoice->relatedInvoice->id,
+                'full_number' => $invoice->relatedInvoice->full_number,
+                'document_type' => $invoice->relatedInvoice->document_type->value,
+                'reason_code' => $invoice->sunat_note_reason_code,
+                'reason_description' => $invoice->sunat_note_reason_description,
+            ] : null,
+            'electronic_document' => $invoice->electronicDocument instanceof ElectronicDocument ? [
+                'provider' => $invoice->electronicDocument->provider->value,
+                'environment' => $invoice->electronicDocument->environment->value,
+                'dispatch_mode' => $invoice->electronicDocument->dispatch_mode->value,
+                'status' => $invoice->electronicDocument->status->value,
+                'attempts' => $invoice->electronicDocument->attempts,
+                'sunat_ticket' => $invoice->electronicDocument->sunat_ticket,
+                'sunat_response_code' => $invoice->electronicDocument->sunat_response_code,
+                'sunat_response_description' => $invoice->electronicDocument->sunat_response_description,
+                'digest_hash' => $invoice->electronicDocument->digest_hash,
+                'has_xml' => $invoice->electronicDocument->xml_path !== null,
+                'has_cdr' => $invoice->electronicDocument->cdr_path !== null,
+                'xml_url' => $invoice->electronicDocument->xml_path !== null ? route('invoices.electronic.xml', $invoice) : null,
+                'cdr_url' => $invoice->electronicDocument->cdr_path !== null ? route('invoices.electronic.cdr', $invoice) : null,
+                'accepted_at' => $invoice->electronicDocument->accepted_at?->copy()->timezone($timezone)->format('d/m/Y H:i'),
+                'rejected_at' => $invoice->electronicDocument->rejected_at?->copy()->timezone($timezone)->format('d/m/Y H:i'),
+                'voided_at' => $invoice->electronicDocument->voided_at?->copy()->timezone($timezone)->format('d/m/Y H:i'),
+                'next_retry_at' => $invoice->electronicDocument->next_retry_at?->copy()->timezone($timezone)->format('d/m/Y H:i'),
+            ] : null,
+            'child_notes' => $invoice->childNotes->map(static fn (Invoice $note): array => [
+                'id' => $note->id,
+                'document_type' => $note->document_type->value,
+                'full_number' => $note->full_number,
+                'total' => $note->total,
+                'electronic_status' => $note->electronic_status->value,
+                'reason_code' => $note->sunat_note_reason_code,
+                'issued_at' => $note->issued_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+            ])->values()->all(),
+            'void_requests' => $invoice->voidRequests->map(static fn (ElectronicVoidRequest $vr): array => [
+                'id' => $vr->id,
+                'void_type' => $vr->void_type->value,
+                'batch_code' => $vr->batch_code,
+                'reason' => $vr->reason,
+                'status' => $vr->status,
+                'sunat_ticket' => $vr->sunat_ticket,
+                'sunat_response_description' => $vr->sunat_response_description,
+                'requester_name' => $vr->requester->name,
+                'requested_at' => $vr->requested_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+            ])->values()->all(),
         ];
 
         if ($canViewCosts) {
@@ -450,15 +511,37 @@ final class InvoiceController extends Controller
         $canRecordPayment = $isBranchScoped
             && $invoice->status === InvoiceStatus::Issued
             && $invoice->document_type !== DocumentSeriesType::Quote
+            && ! $invoice->document_type->isCreditNote()
             && $this->calculator->isPositive($derived['balance_due'])
             && $actor->can('payments.create')
             && $this->branchContext->branchId() === $invoice->branch_id;
+
+        $sameBranch = $isBranchScoped && $this->branchContext->branchId() === $invoice->branch_id;
+        $canResendElectronic = $sameBranch
+            && $invoice->document_type->isElectronicSunat()
+            && in_array($invoice->electronic_status, [InvoiceElectronicStatus::Pending, InvoiceElectronicStatus::Rejected], true)
+            && $actor->can('electronic_invoicing.resend');
+
+        $canEmitElectronicNotes = $sameBranch
+            && in_array($invoice->document_type, [DocumentSeriesType::Factura, DocumentSeriesType::Boleta], true)
+            && $invoice->status === InvoiceStatus::Issued
+            && $invoice->electronic_status === InvoiceElectronicStatus::Accepted
+            && $actor->can('electronic_invoicing.emit_notes');
+
+        $canVoidElectronic = $sameBranch
+            && $invoice->document_type->isElectronicSunat()
+            && $invoice->status === InvoiceStatus::Issued
+            && $invoice->electronic_status === InvoiceElectronicStatus::Accepted
+            && $actor->can('electronic_invoicing.void');
 
         return Inertia::render('invoices/show', [
             'invoice' => $invoiceData,
             'canViewCosts' => $canViewCosts,
             'canRecordPayment' => $canRecordPayment,
             'canCreateReturn' => $canCreateReturn,
+            'canResendElectronic' => $canResendElectronic,
+            'canEmitElectronicNotes' => $canEmitElectronicNotes,
+            'canVoidElectronic' => $canVoidElectronic,
             'banks' => Bank::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'short_name', 'currency_code'])
                 ->map(static fn (Bank $b): array => [
                     'id' => $b->id,

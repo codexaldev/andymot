@@ -8,6 +8,7 @@ use App\Enums\DocumentSeriesType;
 use App\Enums\ExteriorConditionTag;
 use App\Enums\FuelLevel;
 use App\Enums\InspectionItemStatus;
+use App\Enums\InvoiceElectronicStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\ServiceOrderItemApprovalStatus;
 use App\Enums\ServiceOrderItemType;
@@ -555,27 +556,42 @@ final readonly class ServiceOrderService
 
             $fromStatus = $locked->status;
 
+            // CA-09-03: Block simple cancellation of any service order linked to an accepted/pending SUNAT electronic invoice
+            // before generic terminal-state errors so the user is explicitly directed to Credit Note or SUNAT Void.
+            if ($toStatus === ServiceOrderStatus::Cancelled) {
+                $activeInvoice = Invoice::query()
+                    ->withoutBranchScope()
+                    ->where('service_order_id', $locked->id)
+                    ->where('status', '!=', InvoiceStatus::Cancelled->value)
+                    ->first();
+
+                if ($activeInvoice instanceof Invoice) {
+                    if (
+                        $activeInvoice->document_type->isElectronicSunat()
+                        && in_array($activeInvoice->electronic_status, [InvoiceElectronicStatus::Accepted, InvoiceElectronicStatus::Pending], true)
+                    ) {
+                        throw ValidationException::withMessages([
+                            'to_status' => sprintf(
+                                'No se permite anulación simple: la orden %s tiene el comprobante electrónico %s (%s). Debes emitir una Nota de Crédito o solicitar Comunicación de Baja / Resumen Diario de Baja.',
+                                $locked->order_code,
+                                $activeInvoice->full_number,
+                                $activeInvoice->electronic_status->value,
+                            ),
+                        ]);
+                    }
+
+                    throw ValidationException::withMessages([
+                        'to_status' => 'No se puede anular una orden que ya tiene un comprobante emitido activo.',
+                    ]);
+                }
+            }
+
             try {
                 $this->stateMachine->assertCanTransition($fromStatus, $toStatus, $cleanReason);
             } catch (ServiceOrderException $exception) {
                 throw ValidationException::withMessages([
                     $toStatus->requiresReason() && $cleanReason === null ? 'reason' : 'to_status' => $exception->getMessage(),
                 ]);
-            }
-
-            // Prevent cancelling an order that already has an active issued invoice.
-            if ($toStatus === ServiceOrderStatus::Cancelled) {
-                $hasActiveInvoice = Invoice::query()
-                    ->withoutBranchScope()
-                    ->where('service_order_id', $locked->id)
-                    ->where('status', '!=', InvoiceStatus::Cancelled->value)
-                    ->exists();
-
-                if ($hasActiveInvoice) {
-                    throw ValidationException::withMessages([
-                        'to_status' => 'No se puede anular una orden que ya tiene un comprobante emitido activo.',
-                    ]);
-                }
             }
 
             $transitionTime = now();

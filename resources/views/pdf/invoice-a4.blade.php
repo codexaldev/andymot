@@ -261,12 +261,37 @@
                 <div class="notes-box">
                     <div class="bold" style="margin-bottom: 3pt;">Observaciones</div>
                     <div>{{ $invoice->notes ?: 'Atención técnica registrada en taller.' }}</div>
+                    @if ($relatedFullNumber)
+                        <div style="margin-top: 4pt; font-size: 7.8pt;">
+                            <span class="bold">Doc. modificado:</span> <span class="mono">{{ $relatedFullNumber }}</span>
+                            @if ($invoice->sunat_note_reason_code)
+                                (Motivo SUNAT {{ $invoice->sunat_note_reason_code }}: {{ $invoice->sunat_note_reason_description }})
+                            @endif
+                        </div>
+                    @endif
                     <div style="margin-top: 6pt; font-size: 7.5pt; color: #475569;">
                         Emitido por: {{ $invoice->issuer->name }}
                         @if ($isInternalNote)
                             <br>Documento interno de control de taller — no tiene validez tributaria SUNAT.
+                        @elseif ($isElectronic)
+                            <br>Representación impresa de {{ $documentTitle }} — consulte su validez en SUNAT.
                         @endif
                     </div>
+                    @if ($isElectronic && ($qrDataUri !== null || $digestHash !== null))
+                        <table style="margin-top: 8pt; width: 100%; border-collapse: collapse;">
+                            <tr>
+                                @if ($qrDataUri !== null)
+                                    <td style="width: 72pt; vertical-align: middle;">
+                                        <img src="{{ $qrDataUri }}" alt="QR SUNAT" style="width: 66pt; height: 66pt;">
+                                    </td>
+                                @endif
+                                <td style="vertical-align: middle; font-size: 7pt; color: #334155;">
+                                    <div class="bold">Resumen / Hash SUNAT:</div>
+                                    <div class="mono" style="word-break: break-all;">{{ $digestHash ?: 'Pendiente de firma/aceptación SUNAT' }}</div>
+                                </td>
+                            </tr>
+                        </table>
+                    @endif
                 </div>
             </td>
             <td style="width: 44%;">

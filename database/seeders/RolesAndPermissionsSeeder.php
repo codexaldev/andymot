@@ -76,6 +76,10 @@ final class RolesAndPermissionsSeeder extends Seeder
         'cash_registers.close',
         'imports.execute',
         'backups.manage',
+        'electronic_invoicing.manage',
+        'electronic_invoicing.resend',
+        'electronic_invoicing.emit_notes',
+        'electronic_invoicing.void',
     ];
 
     public function run(): void
@@ -149,6 +153,9 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'cash_registers.manage_movements',
                 'cash_registers.close',
                 'imports.execute',
+                'electronic_invoicing.resend',
+                'electronic_invoicing.emit_notes',
+                'electronic_invoicing.void',
             ],
             // Operator intentionally lacks costs.view, purchases.*, employees.manage, payments.void, payables.*, returns.create, and catalog/inventory write permissions (R-RBAC-03 / CA-04-01).
             UserRole::Operator->value => [
