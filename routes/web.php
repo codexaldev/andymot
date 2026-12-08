@@ -9,6 +9,7 @@ use App\Http\Controllers\Billing\PaymentCatalogController;
 use App\Http\Controllers\Billing\PaymentController;
 use App\Http\Controllers\Billing\ReceivablesPayablesController;
 use App\Http\Controllers\BranchContextController;
+use App\Http\Controllers\Cash\CashRegisterController;
 use App\Http\Controllers\Catalog\ProductCategoryController;
 use App\Http\Controllers\Catalog\ProductController;
 use App\Http\Controllers\Catalog\ServiceController;
@@ -16,12 +17,14 @@ use App\Http\Controllers\Clients\ClientController;
 use App\Http\Controllers\Clients\DocumentLookupController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Fiscal\FiscalOverviewController;
+use App\Http\Controllers\Imports\CsvImportController;
 use App\Http\Controllers\Inventory\InventoryController;
 use App\Http\Controllers\Inventory\KardexController;
 use App\Http\Controllers\Pos\PosController;
 use App\Http\Controllers\Purchases\PurchaseController;
 use App\Http\Controllers\Settings\ActiveSessionController;
 use App\Http\Controllers\Settings\AuditLogController;
+use App\Http\Controllers\Settings\BackupController;
 use App\Http\Controllers\Settings\BranchController;
 use App\Http\Controllers\Settings\CompanySettingController;
 use App\Http\Controllers\Settings\DocumentSeriesController;
@@ -213,6 +216,34 @@ Route::middleware(['auth', 'active'])->group(function (): void {
             ->middleware(['permission:payables.view'])
             ->name('accounts-payable.index');
 
+        // Branch-isolated Petty Cash Registers & Immutable Cash Movements (Phase 08B — CA-08B-01)
+        Route::get('/cash-registers', [CashRegisterController::class, 'index'])
+            ->middleware(['permission:cash_registers.view'])
+            ->name('cash-registers.index');
+        Route::middleware(['branch.operational'])->group(function (): void {
+            Route::post('/cash-registers/open', [CashRegisterController::class, 'open'])
+                ->middleware(['permission:cash_registers.open'])
+                ->name('cash-registers.open');
+            Route::post('/cash-registers/{cashRegister}/movements', [CashRegisterController::class, 'storeMovement'])
+                ->middleware(['permission:cash_registers.manage_movements'])
+                ->name('cash-registers.movements.store');
+            Route::post('/cash-registers/{cashRegister}/close', [CashRegisterController::class, 'close'])
+                ->middleware(['permission:cash_registers.close'])
+                ->name('cash-registers.close');
+        });
+
+        // Two-step CSV Importer (Preview -> Atomic All-or-Nothing Commit — Phase 08B — CA-08B-02)
+        Route::get('/imports', [CsvImportController::class, 'index'])
+            ->middleware(['permission:imports.execute'])
+            ->name('imports.index');
+        Route::get('/imports/templates/{entity}', [CsvImportController::class, 'template'])
+            ->middleware(['permission:imports.execute'])
+            ->name('imports.template');
+        Route::middleware(['branch.operational', 'permission:imports.execute'])->group(function (): void {
+            Route::post('/imports/preview', [CsvImportController::class, 'preview'])->name('imports.preview');
+            Route::post('/imports/confirm', [CsvImportController::class, 'confirm'])->name('imports.confirm');
+        });
+
         // Bajaj 3-wheel Mototaxis & Ownership History (shared; operational writes require concrete branch)
         Route::get('/vehicles', [VehicleController::class, 'index'])
             ->middleware(['permission:vehicles.view'])
@@ -379,6 +410,11 @@ Route::middleware(['auth', 'active'])->group(function (): void {
 
             Route::middleware(['can:view-audit-log'])->group(function (): void {
                 Route::get('/audit-log', [AuditLogController::class, 'index'])->name('audit-log.index');
+            });
+
+            Route::middleware(['can:manage-backups'])->group(function (): void {
+                Route::get('/backups', [BackupController::class, 'index'])->name('backups.index');
+                Route::post('/backups/run', [BackupController::class, 'run'])->name('backups.run');
             });
         });
     });
