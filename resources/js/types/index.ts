@@ -6,5 +6,6 @@ export type * from './catalog';
 export type * from './company';
 export type * from './inventory';
 export type * from './operations';
+export type * from './phase10';
 export type * from './service-order';
 export type * from './workshop';

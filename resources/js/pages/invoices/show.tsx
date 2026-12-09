@@ -13,6 +13,7 @@ import {
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { ElectronicInvoicePanel } from '@/components/billing/electronic-invoice-panel';
+import { WhatsappPdfShareActions } from '@/components/billing/whatsapp-pdf-share-actions';
 import { InputError } from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -65,6 +66,8 @@ import type {
     BankOption,
     InvoiceDetail,
     PaymentMethodCode,
+    PdfShareLinkItem,
+    WhatsappLinkData,
     YapeAccountOption,
 } from '@/types';
 
@@ -76,6 +79,9 @@ type InvoiceShowPageProps = {
     canResendElectronic: boolean;
     canEmitElectronicNotes: boolean;
     canVoidElectronic: boolean;
+    canManagePdfLinks: boolean;
+    pdfShareLinks: PdfShareLinkItem[];
+    whatsappLink: WhatsappLinkData;
     banks: BankOption[];
     yapeAccounts: YapeAccountOption[];
 };
@@ -96,6 +102,9 @@ export default function InvoiceShow({
     canResendElectronic,
     canEmitElectronicNotes,
     canVoidElectronic,
+    canManagePdfLinks,
+    pdfShareLinks,
+    whatsappLink,
     banks,
     yapeAccounts,
 }: InvoiceShowPageProps) {
@@ -671,6 +680,15 @@ export default function InvoiceShow({
             </Card>
 
             {/* Payments & Returns audit panels */}
+            <WhatsappPdfShareActions
+                targetType="invoice"
+                targetId={invoice.id}
+                defaultFormat="a4"
+                whatsappLink={whatsappLink}
+                pdfShareLinks={pdfShareLinks}
+                canManagePdfLinks={canManagePdfLinks}
+            />
+
             <div className="grid gap-4 md:grid-cols-2">
                 <Card>
                     <CardHeader className="pb-2">

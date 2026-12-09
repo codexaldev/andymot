@@ -624,6 +624,56 @@ export const AUDIT_EVENT_LABELS: Record<string, string> = {
     electronic_debit_note_issued: 'Nota de Débito electrónica emitida',
     electronic_void_requested: 'Solicitud de baja SUNAT registrada',
     electronic_invoice_voided: 'Comprobante electrónico dado de baja en SUNAT',
+    mechanic_commission_reversed:
+        'Comisión de mecánico reversada (asiento negativo)',
+    pdf_share_link_created: 'Enlace temporal firmado PDF generado',
+    pdf_share_link_downloaded: 'Descarga pública de PDF por enlace temporal',
+    pdf_share_link_revoked: 'Enlace temporal firmado PDF revocado',
+    service_reminder_created: 'Recordatorio de mantenimiento programado',
+    service_reminder_sent: 'Recordatorio enviado por WhatsApp',
+    service_reminder_returned:
+        'Vehículo retornó al taller (recordatorio cumplido)',
+};
+
+export const ALERT_CATEGORY_LABELS: Record<string, string> = {
+    low_stock: 'Stock crítico / bajo',
+    electronic_issue: 'SUNAT pendiente o rechazado',
+    overdue_credit: 'Crédito vencido',
+    stale_stock_order: 'Orden reteniendo stock',
+    overdue_reminder: 'Recordatorio vencido',
+    cash_discrepancy: 'Descuadre de caja',
+    certificate_expiry: 'Certificado digital SUNAT',
+};
+
+export const ALERT_SEVERITY_LABELS: Record<string, string> = {
+    info: 'Informativa',
+    warning: 'Advertencia',
+    critical: 'Crítica',
+};
+
+export const COMMISSION_ENTRY_TYPE_LABELS: Record<string, string> = {
+    accrual: 'Devengo (+)',
+    reversal: 'Reversa (−)',
+};
+
+export const COMMISSION_ACCRUAL_MODE_LABELS: Record<string, string> = {
+    on_full_payment: 'Al 100% de cobro del comprobante',
+    proportional: 'Proporcional al monto cobrado',
+};
+
+export const REMINDER_TYPE_LABELS: Record<string, string> = {
+    '1_month': '+1 mes',
+    '3_months': '+3 meses',
+    '6_months': '+6 meses',
+    mileage: 'Por kilometraje',
+    custom: 'Personalizado',
+};
+
+export const REMINDER_STATUS_LABELS: Record<string, string> = {
+    pending: 'Pendiente',
+    sent: 'Enviado',
+    returned: 'Retornó al taller',
+    dismissed: 'Descartado',
 };
 
 export function getLabel<K extends string>(

@@ -77,6 +77,12 @@ export type AuthPermissions = {
     resend_electronic_invoicing: boolean;
     emit_electronic_notes: boolean;
     void_electronic_invoicing: boolean;
+    view_commissions: boolean;
+    view_alerts: boolean;
+    manage_alerts: boolean;
+    view_reminders: boolean;
+    manage_reminders: boolean;
+    manage_pdf_links: boolean;
 };
 
 export type Auth = {

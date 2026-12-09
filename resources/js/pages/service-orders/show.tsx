@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { WhatsappPdfShareActions } from '@/components/billing/whatsapp-pdf-share-actions';
 import { InputError } from '@/components/input-error';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -94,11 +95,13 @@ import type {
     OrderCatalogProductOption,
     OrderCatalogServiceOption,
     PaymentTermOption,
+    PdfShareLinkItem,
     ServiceOrderDetail,
     ServiceOrderPayerTypeCode,
     ServiceOrderServiceTypeCode,
     ServiceOrderStatusCode,
     TaxRegimeCode,
+    WhatsappLinkData,
     YapeAccountOption,
 } from '@/types';
 
@@ -126,6 +129,9 @@ type ServiceOrderShowPageProps = {
         currency_symbol: string;
     };
     receiptPdfUrl: string;
+    canManagePdfLinks: boolean;
+    pdfShareLinks: PdfShareLinkItem[];
+    whatsappLink: WhatsappLinkData;
     photoLimits: {
         max_count: number;
         max_kb: number;
@@ -202,6 +208,9 @@ export default function ServiceOrderShow({
     maxDiscountPercent,
     taxContext,
     receiptPdfUrl,
+    canManagePdfLinks,
+    pdfShareLinks,
+    whatsappLink,
     photoLimits,
 }: ServiceOrderShowPageProps) {
     const vehicleUsesGas = order.vehicle.fuel_type !== 'gasoline';
@@ -756,6 +765,15 @@ export default function ServiceOrderShow({
                     </CardContent>
                 </Card>
             </div>
+
+            <WhatsappPdfShareActions
+                targetType="service_order"
+                targetId={order.id}
+                defaultFormat="80mm"
+                whatsappLink={whatsappLink}
+                pdfShareLinks={pdfShareLinks}
+                canManagePdfLinks={canManagePdfLinks}
+            />
 
             {/* Main tabbed workspace */}
             <Tabs defaultValue="items">

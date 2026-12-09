@@ -2,7 +2,9 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     AlertCircle,
     ArrowLeftRight,
+    Award,
     Banknote,
+    BellRing,
     Bike,
     Boxes,
     Building2,
@@ -42,6 +44,7 @@ import {
 } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import { useState } from 'react';
+import { AlertBellMenu } from '@/components/alerts/alert-bell-menu';
 import { CompanyBrandMark } from '@/components/company-brand-mark';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -67,6 +70,7 @@ import { index as accountsReceivableIndex } from '@/routes/accounts-receivable';
 import { update as branchContextUpdate } from '@/routes/branch-context';
 import { index as cashRegistersIndex } from '@/routes/cash-registers';
 import { index as clientsIndex } from '@/routes/clients';
+import { index as commissionsIndex } from '@/routes/commissions';
 import { index as employeesIndex } from '@/routes/employees';
 import { overview as fiscalOverview } from '@/routes/fiscal';
 import { index as importsIndex } from '@/routes/imports';
@@ -80,6 +84,7 @@ import { index as paymentsIndex } from '@/routes/payments';
 import { index as posIndex } from '@/routes/pos';
 import { index as productsIndex } from '@/routes/products';
 import { index as purchasesIndex } from '@/routes/purchases';
+import { index as remindersIndex } from '@/routes/reminders';
 import {
     create as serviceOrdersCreate,
     index as serviceOrdersIndex,
@@ -199,6 +204,18 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             href: employeesIndex.url(),
             icon: Wrench,
             visible: auth.can.view_employees,
+        },
+        {
+            label: 'Comisiones',
+            href: commissionsIndex.url(),
+            icon: Award,
+            visible: auth.can.view_commissions,
+        },
+        {
+            label: 'Recordatorios',
+            href: remindersIndex.url(),
+            icon: BellRing,
+            visible: auth.can.view_reminders,
         },
         {
             label: 'Repuestos',
@@ -558,6 +575,7 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                            <AlertBellMenu />
                             {branchContext && branchContext.can_switch ? (
                                 <div className="w-60 sm:w-64">
                                     <Select
