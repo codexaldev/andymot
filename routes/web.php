@@ -23,7 +23,6 @@ use App\Http\Controllers\Fiscal\FiscalOverviewController;
 use App\Http\Controllers\Imports\CsvImportController;
 use App\Http\Controllers\Inventory\InventoryController;
 use App\Http\Controllers\Inventory\KardexController;
-use App\Http\Controllers\Navigation\BlockNavigationController;
 use App\Http\Controllers\Pos\PosController;
 use App\Http\Controllers\Purchases\PurchaseController;
 use App\Http\Controllers\Settings\ActiveSessionController;
@@ -46,16 +45,13 @@ use App\Http\Controllers\Workshop\ServiceOrderItemController;
 use App\Http\Controllers\Workshop\ServiceOrderPhotoController;
 use App\Http\Controllers\Workshop\ServiceReminderController;
 use App\Http\Controllers\Workshop\VehicleController;
-use App\Models\User;
-use App\Services\Navigation\BlockNavigationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', static function (Request $request, BlockNavigationService $navigationService): RedirectResponse {
-    $user = $request->user();
-    if ($user instanceof User) {
-        return redirect($navigationService->resolveLandingUrl($user));
+Route::get('/', static function (Request $request): RedirectResponse {
+    if ($request->user() !== null) {
+        return redirect()->route('dashboard');
     }
 
     return redirect()->route('login');
@@ -73,8 +69,6 @@ Route::middleware(['auth', 'active', 'activity.timeout'])->group(function (): vo
         ->name('password.force.update');
 
     Route::middleware(['password.changed', 'branch.context', 'two-factor.enforced'])->group(function (): void {
-        Route::get('/blocks', [BlockNavigationController::class, 'index'])->name('blocks.index');
-        Route::get('/blocks/{slug}', [BlockNavigationController::class, 'show'])->name('blocks.show');
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
         Route::put('/branch-context', [BranchContextController::class, 'update'])->name('branch-context.update');
 

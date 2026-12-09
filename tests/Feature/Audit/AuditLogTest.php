@@ -26,7 +26,7 @@ test('audit log records users, roles, branches, and login events without leaking
     $this->post('/login', [
         'email' => 'audit-admin@andymotors.pe',
         'password' => 'SuperSecretPassword#999',
-    ])->assertRedirect('/blocks');
+    ])->assertRedirect('/dashboard');
 
     // 3. Branch creation & update
     $this->actingAs($admin)

@@ -104,7 +104,7 @@ test('user can enable, confirm TOTP 2FA, and authenticate through Fortify 2FA ch
 
     $this->post(route('two-factor.login.store'), [
         'code' => $loginOtp,
-    ])->assertRedirect('/blocks');
+    ])->assertRedirect('/dashboard');
 
     $this->assertAuthenticatedAs($challengeAdmin);
 });
