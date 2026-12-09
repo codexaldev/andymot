@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\ServiceOrderConflictException;
+use App\Http\Middleware\ApplySecurityHeaders;
 use App\Http\Middleware\EnsureBranchOperationalWrite;
 use App\Http\Middleware\EnsureFiscalAccess;
 use App\Http\Middleware\EnsurePasswordIsChanged;
@@ -8,6 +9,7 @@ use App\Http\Middleware\EnsureTwoFactorEnabledForAdmin;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\ResolveBranchContext;
+use App\Http\Middleware\TrackLastUserActivity;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -24,12 +26,14 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [
+            ApplySecurityHeaders::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,
         ]);
 
         $middleware->alias([
             'active' => EnsureUserIsActive::class,
+            'activity.timeout' => TrackLastUserActivity::class,
             'password.changed' => EnsurePasswordIsChanged::class,
             'branch.context' => ResolveBranchContext::class,
             'branch.operational' => EnsureBranchOperationalWrite::class,

@@ -22,3 +22,9 @@ Schedule::command('codexal:backup-clean')
     ->timezone((string) config('app.timezone', 'America/Lima'))
     ->withoutOverlapping()
     ->onOneServer();
+
+// Periodic branch-isolated operational & fiscal alert evaluation (R-TECH-05).
+Schedule::command('codexal:alerts-sync')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->onOneServer();

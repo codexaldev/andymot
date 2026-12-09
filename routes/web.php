@@ -2,12 +2,14 @@
 
 declare(strict_types=1);
 
+use App\Http\Controllers\Alerts\SystemAlertController;
 use App\Http\Controllers\Auth\ForcePasswordChangeController;
 use App\Http\Controllers\Billing\ElectronicInvoiceController;
 use App\Http\Controllers\Billing\InvoiceController;
 use App\Http\Controllers\Billing\InvoiceReturnController;
 use App\Http\Controllers\Billing\PaymentCatalogController;
 use App\Http\Controllers\Billing\PaymentController;
+use App\Http\Controllers\Billing\PdfShareLinkController;
 use App\Http\Controllers\Billing\ReceivablesPayablesController;
 use App\Http\Controllers\BranchContextController;
 use App\Http\Controllers\Cash\CashRegisterController;
@@ -37,9 +39,11 @@ use App\Http\Controllers\Settings\UserController;
 use App\Http\Controllers\Suppliers\SupplierController;
 use App\Http\Controllers\Workshop\EmployeeController;
 use App\Http\Controllers\Workshop\MaintenanceKitController;
+use App\Http\Controllers\Workshop\MechanicCommissionController;
 use App\Http\Controllers\Workshop\ServiceOrderController;
 use App\Http\Controllers\Workshop\ServiceOrderItemController;
 use App\Http\Controllers\Workshop\ServiceOrderPhotoController;
+use App\Http\Controllers\Workshop\ServiceReminderController;
 use App\Http\Controllers\Workshop\VehicleController;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,7 +57,12 @@ Route::get('/', static function (Request $request): RedirectResponse {
     return redirect()->route('login');
 })->name('home');
 
-Route::middleware(['auth', 'active'])->group(function (): void {
+// Public temporary signed PDF download link (UUID + HMAC signature + revocation check -> 403) (CA-10-04)
+Route::get('/shared-pdf/{uuid}', [PdfShareLinkController::class, 'download'])
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('shared-pdf.download');
+
+Route::middleware(['auth', 'active', 'activity.timeout'])->group(function (): void {
     Route::get('/password/change', [ForcePasswordChangeController::class, 'edit'])
         ->name('password.force.edit');
     Route::put('/password/change', [ForcePasswordChangeController::class, 'update'])
@@ -62,6 +71,38 @@ Route::middleware(['auth', 'active'])->group(function (): void {
     Route::middleware(['password.changed', 'branch.context', 'two-factor.enforced'])->group(function (): void {
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
         Route::put('/branch-context', [BranchContextController::class, 'update'])->name('branch-context.update');
+
+        // Header Alert Bell & Polling (excluded from inactivity session timeout — R-TECH-05 / CA-10-02)
+        Route::get('/alerts/poll', [SystemAlertController::class, 'poll'])
+            ->middleware(['permission:alerts.view'])
+            ->name('alerts.poll');
+        Route::post('/alerts/refresh', [SystemAlertController::class, 'refresh'])
+            ->middleware(['branch.operational', 'permission:alerts.manage'])
+            ->name('alerts.refresh');
+        Route::post('/alerts/{systemAlert}/acknowledge', [SystemAlertController::class, 'acknowledge'])
+            ->middleware(['branch.operational', 'permission:alerts.view'])
+            ->name('alerts.acknowledge');
+
+        // Mechanic Commissions Immutable Ledger Report (CA-10-03)
+        Route::get('/commissions', [MechanicCommissionController::class, 'index'])
+            ->middleware(['permission:commissions.view'])
+            ->name('commissions.index');
+
+        // Maintenance Reminders Inbox & WhatsApp Follow-Up (CA-10-04)
+        Route::get('/reminders', [ServiceReminderController::class, 'index'])
+            ->middleware(['permission:reminders.view'])
+            ->name('reminders.index');
+        Route::middleware(['branch.operational', 'permission:reminders.manage'])->group(function (): void {
+            Route::post('/reminders', [ServiceReminderController::class, 'store'])->name('reminders.store');
+            Route::post('/reminders/{serviceReminder}/sent', [ServiceReminderController::class, 'markSent'])->name('reminders.sent');
+            Route::post('/reminders/{serviceReminder}/dismiss', [ServiceReminderController::class, 'dismiss'])->name('reminders.dismiss');
+        });
+
+        // Temporary Signed PDF Share Links (CA-10-04)
+        Route::middleware(['branch.operational', 'permission:pdf_links.manage'])->group(function (): void {
+            Route::post('/pdf-links', [PdfShareLinkController::class, 'store'])->name('pdf-links.store');
+            Route::post('/pdf-links/{pdfShareLink}/revoke', [PdfShareLinkController::class, 'revoke'])->name('pdf-links.revoke');
+        });
 
         // Read-only Fiscal View (general_admin and accountant; restricted to assigned branch if accountant has branch_id)
         Route::get('/fiscal/overview', FiscalOverviewController::class)

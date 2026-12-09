@@ -48,6 +48,9 @@ final class CompanySettingController extends Controller
                 'website' => $setting->website ?? '',
                 'receipt_footer' => $setting->receipt_footer ?? '',
                 'whatsapp_templates' => $templates,
+                'commission_accrual_mode' => $setting->commission_accrual_mode->value,
+                'stale_stock_alert_hours' => $setting->stale_stock_alert_hours,
+                'default_pdf_link_ttl_minutes' => $setting->default_pdf_link_ttl_minutes,
             ],
             'taxRates' => $this->taxRateService->listAll()->map(static fn (TaxRate $rate): array => [
                 'id' => $rate->id,

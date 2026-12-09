@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Models\YapeAccount;
 use App\Services\AuditLogger;
 use App\Services\Cash\CashRegisterService;
+use App\Services\Workshop\MechanicCommissionService;
 use App\Support\Branch\BranchContext;
 use App\Support\Math\DecimalCalculator;
 use Carbon\CarbonImmutable;
@@ -46,6 +47,7 @@ final readonly class PaymentService
         private BranchContext $branchContext,
         private InvoiceBalanceService $balanceService,
         private CashRegisterService $cashRegisterService,
+        private MechanicCommissionService $mechanicCommissionService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
     ) {}
@@ -234,6 +236,10 @@ final readonly class PaymentService
                     'allocated_at' => $paidAt,
                     'notes' => $this->nullableTrim($data['notes'] ?? null),
                 ]);
+            }
+
+            if ($validatedAllocations !== []) {
+                $this->mechanicCommissionService->syncForPaymentInvoices($payment->id, $actor);
             }
 
             $this->auditLogger->log(
@@ -506,6 +512,8 @@ final readonly class PaymentService
                 ]);
             }
 
+            $this->mechanicCommissionService->syncForPaymentInvoices($lockedPayment->id, $actor);
+
             $this->auditLogger->log(
                 logName: 'payments',
                 event: 'payment_allocated',
@@ -677,6 +685,12 @@ final readonly class PaymentService
             $locked->voided_at = now();
             $locked->void_reason = $cleanReason;
             $locked->save();
+
+            $this->mechanicCommissionService->syncForPaymentInvoices(
+                $locked->id,
+                $actor,
+                "Reversa por anulación de pago {$locked->payment_code}: {$cleanReason}",
+            );
 
             $this->auditLogger->log(
                 logName: 'payments',

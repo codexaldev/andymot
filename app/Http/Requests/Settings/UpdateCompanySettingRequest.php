@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Settings;
 
+use App\Enums\CommissionAccrualMode;
 use App\Enums\CurrencyCode;
 use App\Enums\TaxRegime;
 use App\Rules\ValidPeruvianRuc;
@@ -40,6 +41,10 @@ final class UpdateCompanySettingRequest extends FormRequest
             'whatsapp_templates.quote_ready' => ['required_with:whatsapp_templates', 'string', 'max:500'],
             'whatsapp_templates.order_ready' => ['required_with:whatsapp_templates', 'string', 'max:500'],
             'whatsapp_templates.payment_receipt' => ['required_with:whatsapp_templates', 'string', 'max:500'],
+            'whatsapp_templates.maintenance_reminder' => ['nullable', 'string', 'max:500'],
+            'commission_accrual_mode' => ['sometimes', 'string', Rule::enum(CommissionAccrualMode::class)],
+            'stale_stock_alert_hours' => ['sometimes', 'integer', 'min:1', 'max:8760'],
+            'default_pdf_link_ttl_minutes' => ['sometimes', 'integer', 'min:5', 'max:43200'],
         ];
     }
 }

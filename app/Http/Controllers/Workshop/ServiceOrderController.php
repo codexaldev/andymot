@@ -22,6 +22,7 @@ use App\Models\Invoice;
 use App\Models\MaintenanceKit;
 use App\Models\Payment;
 use App\Models\PaymentTerm;
+use App\Models\PdfShareLink;
 use App\Models\Product;
 use App\Models\Service;
 use App\Models\ServiceOrder;
@@ -34,9 +35,11 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\YapeAccount;
 use App\Services\Billing\InvoiceBalanceService;
+use App\Services\Billing\PdfShareLinkService;
 use App\Services\CatalogPriceResolver;
 use App\Services\ClientService;
 use App\Services\CompanySettingsService;
+use App\Services\Notifications\WhatsappLinkBuilder;
 use App\Services\VehicleService;
 use App\Services\Workshop\MaintenanceKitService;
 use App\Services\Workshop\ServiceOrderPdfService;
@@ -60,6 +63,8 @@ final class ServiceOrderController extends Controller
         private readonly ServiceOrderPdfService $pdfService,
         private readonly MaintenanceKitService $maintenanceKitService,
         private readonly InvoiceBalanceService $invoiceBalanceService,
+        private readonly PdfShareLinkService $pdfShareLinkService,
+        private readonly WhatsappLinkBuilder $whatsappLinkBuilder,
         private readonly CatalogPriceResolver $priceResolver,
         private readonly CompanySettingsService $companySettingsService,
         private readonly DecimalCalculator $calculator,
@@ -736,6 +741,41 @@ final class ServiceOrderController extends Controller
                 'currency_symbol' => $company->currency_symbol,
             ],
             'receiptPdfUrl' => route('service-orders.receipt-pdf', $serviceOrder),
+            'canManagePdfLinks' => $isBranchScoped && $this->branchContext->branchId() === $serviceOrder->branch_id && $actor->can('pdf_links.manage'),
+            'pdfShareLinks' => PdfShareLink::query()
+                ->withoutBranchScope()
+                ->where('branch_id', $serviceOrder->branch_id)
+                ->where('target_type', 'service_order')
+                ->where('target_id', $serviceOrder->id)
+                ->orderByDesc('id')
+                ->limit(10)
+                ->get()
+                ->map(fn (PdfShareLink $link): array => [
+                    'id' => $link->id,
+                    'uuid' => $link->uuid,
+                    'format' => $link->format,
+                    'signed_url' => $this->pdfShareLinkService->buildSignedUrl($link),
+                    'expires_at' => $link->expires_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+                    'is_accessible' => $link->isAccessible(),
+                    'is_revoked' => $link->revoked_at !== null,
+                    'download_count' => $link->download_count,
+                ])
+                ->values()
+                ->all(),
+            'whatsappLink' => $this->whatsappLinkBuilder->buildForClient(
+                client: $serviceOrder->client,
+                templateKey: match ($serviceOrder->status) {
+                    ServiceOrderStatus::Quote => 'quote_ready',
+                    ServiceOrderStatus::Ready, ServiceOrderStatus::Delivered => 'order_ready',
+                    default => 'order_received',
+                },
+                placeholders: [
+                    '{orden}' => $serviceOrder->order_code,
+                    '{placa}' => $serviceOrder->vehicle->plate ?: "{$serviceOrder->vehicle->brand} {$serviceOrder->vehicle->model}",
+                    '{total}' => "{$company->currency_symbol} {$itemsSummary['approved_client_total']}",
+                ],
+                requiresMarketingConsent: false,
+            ),
             'photoLimits' => [
                 'max_count' => (int) config('codexal.inspection_photos.max_count', 4),
                 'max_kb' => (int) config('codexal.inspection_photos.max_kb', 300),

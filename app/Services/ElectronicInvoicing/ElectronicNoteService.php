@@ -26,6 +26,7 @@ use App\Services\Billing\PaymentService;
 use App\Services\CompanySettingsService;
 use App\Services\DocumentNumberGenerator;
 use App\Services\InventoryService;
+use App\Services\Workshop\MechanicCommissionService;
 use App\Support\Branch\BranchContext;
 use App\Support\Math\DecimalCalculator;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -47,6 +48,7 @@ final readonly class ElectronicNoteService
         private InvoiceBalanceService $balanceService,
         private PaymentService $paymentService,
         private ElectronicDispatchService $dispatchService,
+        private MechanicCommissionService $mechanicCommissionService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
     ) {}
@@ -370,6 +372,13 @@ final readonly class ElectronicNoteService
             }
 
             $this->dispatchService->registerPendingAndQueue($creditNote);
+
+            // Re-evaluate mechanic commissions inserting immutable negative reversal if labor was credited (CA-10-03).
+            $this->mechanicCommissionService->syncForInvoice(
+                $lockedOrigin,
+                $actor,
+                "Reversa por Nota de Crédito {$creditNote->full_number}: {$reasonDescription}",
+            );
 
             $this->auditLogger->log(
                 logName: 'electronic_invoicing',

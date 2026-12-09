@@ -16,6 +16,7 @@ use App\Models\Invoice;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\CompanySettingsService;
+use App\Services\Workshop\MechanicCommissionService;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,7 @@ final readonly class ElectronicVoidService
         private ElectronicInvoicingManager $manager,
         private CompanySettingsService $companySettingsService,
         private ElectronicArchiveService $archiveService,
+        private MechanicCommissionService $mechanicCommissionService,
         private AuditLogger $auditLogger,
     ) {}
 
@@ -252,6 +254,15 @@ final readonly class ElectronicVoidService
                     $doc->status = InvoiceElectronicStatus::Voided;
                     $doc->voided_at = $now;
                     $doc->save();
+                }
+
+                $voidActor = User::query()->find($lockedVoid->requested_by) ?? User::query()->find($lockedInvoice->issued_by);
+                if ($voidActor instanceof User) {
+                    $this->mechanicCommissionService->syncForInvoice(
+                        $lockedInvoice,
+                        $voidActor,
+                        "Reversa por Baja SUNAT {$lockedVoid->batch_code}: {$lockedVoid->reason}",
+                    );
                 }
 
                 $this->auditLogger->log(

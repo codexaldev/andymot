@@ -17,6 +17,7 @@ use App\Models\Product;
 use App\Models\User;
 use App\Services\AuditLogger;
 use App\Services\InventoryService;
+use App\Services\Workshop\MechanicCommissionService;
 use App\Support\Branch\BranchContext;
 use App\Support\Math\DecimalCalculator;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -39,6 +40,7 @@ final readonly class InternalReturnService
         private InventoryService $inventoryService,
         private InvoiceBalanceService $balanceService,
         private PaymentService $paymentService,
+        private MechanicCommissionService $mechanicCommissionService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
     ) {}
@@ -293,6 +295,12 @@ final readonly class InternalReturnService
                     'invoice_return_id' => $invoiceReturn->id,
                 ]);
             }
+
+            $this->mechanicCommissionService->syncForInvoice(
+                $lockedInvoice,
+                $actor,
+                "Reversa por devolución interna {$returnCode}: {$reason}",
+            );
 
             $this->auditLogger->log(
                 logName: 'returns',

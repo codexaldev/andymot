@@ -16,10 +16,13 @@ use App\Models\InvoiceItem;
 use App\Models\InvoiceReturn;
 use App\Models\InvoiceReturnItem;
 use App\Models\PaymentAllocation;
+use App\Models\PdfShareLink;
 use App\Models\User;
 use App\Models\YapeAccount;
 use App\Services\Billing\InvoiceBalanceService;
 use App\Services\Billing\InvoicePdfService;
+use App\Services\Billing\PdfShareLinkService;
+use App\Services\Notifications\WhatsappLinkBuilder;
 use App\Support\Branch\BranchContext;
 use App\Support\Math\DecimalCalculator;
 use Illuminate\Http\Request;
@@ -34,6 +37,8 @@ final class InvoiceController extends Controller
     public function __construct(
         private readonly InvoicePdfService $pdfService,
         private readonly InvoiceBalanceService $balanceService,
+        private readonly PdfShareLinkService $pdfShareLinkService,
+        private readonly WhatsappLinkBuilder $whatsappLinkBuilder,
         private readonly BranchContext $branchContext,
         private readonly DecimalCalculator $calculator,
     ) {}
@@ -534,6 +539,47 @@ final class InvoiceController extends Controller
             && $invoice->electronic_status === InvoiceElectronicStatus::Accepted
             && $actor->can('electronic_invoicing.void');
 
+        $shareLinks = PdfShareLink::query()
+            ->withoutBranchScope()
+            ->where('branch_id', $invoice->branch_id)
+            ->where('target_type', 'invoice')
+            ->where('target_id', $invoice->id)
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get()
+            ->map(fn (PdfShareLink $link): array => [
+                'id' => $link->id,
+                'uuid' => $link->uuid,
+                'format' => $link->format,
+                'signed_url' => $this->pdfShareLinkService->buildSignedUrl($link),
+                'expires_at' => $link->expires_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+                'is_accessible' => $link->isAccessible(),
+                'is_revoked' => $link->revoked_at !== null,
+                'download_count' => $link->download_count,
+            ])
+            ->values()
+            ->all();
+
+        $activeSignedUrl = collect($shareLinks)->firstWhere('is_accessible', true)['signed_url'] ?? '';
+        $whatsappLink = $invoice->client !== null
+            ? $this->whatsappLinkBuilder->buildForClient(
+                client: $invoice->client,
+                templateKey: 'payment_receipt',
+                placeholders: [
+                    '{orden}' => $invoice->serviceOrder !== null ? $invoice->serviceOrder->order_code : $invoice->full_number,
+                    '{placa}' => $invoice->serviceOrder !== null ? ($invoice->serviceOrder->vehicle->plate ?? '—') : '—',
+                    '{total}' => 'S/ '.$invoice->total.($activeSignedUrl !== '' ? " — Comprobante PDF: {$activeSignedUrl}" : ''),
+                ],
+                requiresMarketingConsent: false,
+            )
+            : [
+                'allowed' => false,
+                'reason' => 'Comprobante emitido a cliente genérico sin número de WhatsApp.',
+                'phone' => null,
+                'message' => '',
+                'url' => null,
+            ];
+
         return Inertia::render('invoices/show', [
             'invoice' => $invoiceData,
             'canViewCosts' => $canViewCosts,
@@ -542,6 +588,9 @@ final class InvoiceController extends Controller
             'canResendElectronic' => $canResendElectronic,
             'canEmitElectronicNotes' => $canEmitElectronicNotes,
             'canVoidElectronic' => $canVoidElectronic,
+            'canManagePdfLinks' => $sameBranch && $actor->can('pdf_links.manage'),
+            'pdfShareLinks' => $shareLinks,
+            'whatsappLink' => $whatsappLink,
             'banks' => Bank::query()->where('is_active', true)->orderBy('name')->get(['id', 'code', 'short_name', 'currency_code'])
                 ->map(static fn (Bank $b): array => [
                     'id' => $b->id,

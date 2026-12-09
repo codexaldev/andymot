@@ -46,6 +46,7 @@ final readonly class ServiceOrderService
         private ServiceOrderStateMachine $stateMachine,
         private ServiceOrderPhotoService $photoService,
         private ServiceOrderItemService $itemService,
+        private ServiceReminderService $serviceReminderService,
         private AuditLogger $auditLogger,
     ) {}
 
@@ -293,6 +294,9 @@ final readonly class ServiceOrderService
                 $vehicle->current_odometer_km = $mileage;
                 $vehicle->save();
             }
+
+            // Automatically mark pending/sent maintenance reminders for this vehicle as `returned` (CA-10-04).
+            $this->serviceReminderService->markReturnedForNewOrder($order, $actor);
 
             ServiceOrderStatusLog::query()->create([
                 'branch_id' => $branchId,

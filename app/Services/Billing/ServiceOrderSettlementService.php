@@ -34,6 +34,7 @@ use App\Services\DocumentNumberGenerator;
 use App\Services\ElectronicInvoicing\ElectronicDispatchService;
 use App\Services\ElectronicInvoicing\TaxDocumentCalculator;
 use App\Services\InventoryService;
+use App\Services\Workshop\MechanicCommissionService;
 use App\Support\Math\DecimalCalculator;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,7 @@ final readonly class ServiceOrderSettlementService
         private PaymentService $paymentService,
         private TaxDocumentCalculator $taxCalculator,
         private ElectronicDispatchService $electronicDispatchService,
+        private MechanicCommissionService $mechanicCommissionService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
     ) {}
@@ -394,6 +396,9 @@ final readonly class ServiceOrderSettlementService
 
             // Auto-allocate any active service-order advances to this invoice without mutating the invoice row (CA-08A-01 / CA-08A-02).
             $autoAllocations = $this->paymentService->autoAllocateOrderAdvances($actor, $locked, $invoice);
+
+            // Sync mechanic commissions if order advances already satisfied collection threshold (CA-10-03).
+            $this->mechanicCommissionService->syncForInvoice($invoice, $actor);
 
             // Advance service order status to Delivered logging every immutable transition step.
             $previousStatus = $locked->status;
