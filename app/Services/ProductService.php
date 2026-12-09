@@ -139,6 +139,8 @@ final readonly class ProductService
             'is_fractional' => $product->is_fractional,
             'tax_affectation' => $product->tax_affectation->value,
             'base_sale_price' => $pricing['base_price'],
+            'preferential_sale_price' => $this->calculator->roundUnit($product->preferential_sale_price),
+            'vip_sale_price' => $this->calculator->roundUnit($product->vip_sale_price),
             'branch_override_price' => $pricing['branch_override_price'],
             'effective_sale_price' => $pricing['effective_price'],
             'is_branch_price_overridden' => $pricing['is_overridden'],
@@ -170,6 +172,14 @@ final readonly class ProductService
         }
 
         return DB::transaction(function () use ($data, $unitCode): Product {
+            $basePrice = $this->normalizeNonNegativeDecimal($data['base_sale_price'] ?? '0', 'base_sale_price');
+            $preferentialPrice = array_key_exists('preferential_sale_price', $data) && $data['preferential_sale_price'] !== null && $data['preferential_sale_price'] !== ''
+                ? $this->normalizeNonNegativeDecimal($data['preferential_sale_price'], 'preferential_sale_price')
+                : $basePrice;
+            $vipPrice = array_key_exists('vip_sale_price', $data) && $data['vip_sale_price'] !== null && $data['vip_sale_price'] !== ''
+                ? $this->normalizeNonNegativeDecimal($data['vip_sale_price'], 'vip_sale_price')
+                : $preferentialPrice;
+
             return Product::query()->create([
                 'product_category_id' => isset($data['product_category_id']) && is_numeric($data['product_category_id'])
                     ? (int) $data['product_category_id']
@@ -184,7 +194,9 @@ final readonly class ProductService
                 'sunat_unit_code' => $unitCode,
                 'is_fractional' => (bool) ($data['is_fractional'] ?? false),
                 'tax_affectation' => TaxAffectation::from((string) $data['tax_affectation']),
-                'base_sale_price' => $this->normalizeNonNegativeDecimal($data['base_sale_price'] ?? '0', 'base_sale_price'),
+                'base_sale_price' => $basePrice,
+                'preferential_sale_price' => $preferentialPrice,
+                'vip_sale_price' => $vipPrice,
                 'cost_price' => $this->normalizeNonNegativeDecimal($data['cost_price'] ?? '0', 'cost_price'),
                 'minimum_stock' => $this->normalizeNonNegativeDecimal($data['minimum_stock'] ?? '0', 'minimum_stock'),
                 'is_active' => (bool) ($data['is_active'] ?? true),
@@ -205,6 +217,14 @@ final readonly class ProductService
         }
 
         return DB::transaction(function () use ($product, $data, $unitCode): Product {
+            $basePrice = $this->normalizeNonNegativeDecimal($data['base_sale_price'] ?? $product->base_sale_price, 'base_sale_price');
+            $preferentialPrice = array_key_exists('preferential_sale_price', $data) && $data['preferential_sale_price'] !== null && $data['preferential_sale_price'] !== ''
+                ? $this->normalizeNonNegativeDecimal($data['preferential_sale_price'], 'preferential_sale_price')
+                : $this->calculator->roundUnit($product->preferential_sale_price);
+            $vipPrice = array_key_exists('vip_sale_price', $data) && $data['vip_sale_price'] !== null && $data['vip_sale_price'] !== ''
+                ? $this->normalizeNonNegativeDecimal($data['vip_sale_price'], 'vip_sale_price')
+                : $this->calculator->roundUnit($product->vip_sale_price);
+
             $product->fill([
                 'product_category_id' => isset($data['product_category_id']) && is_numeric($data['product_category_id'])
                     ? (int) $data['product_category_id']
@@ -219,12 +239,63 @@ final readonly class ProductService
                 'sunat_unit_code' => $unitCode,
                 'is_fractional' => (bool) ($data['is_fractional'] ?? $product->is_fractional),
                 'tax_affectation' => TaxAffectation::from((string) $data['tax_affectation']),
-                'base_sale_price' => $this->normalizeNonNegativeDecimal($data['base_sale_price'] ?? $product->base_sale_price, 'base_sale_price'),
+                'base_sale_price' => $basePrice,
+                'preferential_sale_price' => $preferentialPrice,
+                'vip_sale_price' => $vipPrice,
                 'cost_price' => $this->normalizeNonNegativeDecimal($data['cost_price'] ?? $product->cost_price, 'cost_price'),
                 'minimum_stock' => $this->normalizeNonNegativeDecimal($data['minimum_stock'] ?? $product->minimum_stock, 'minimum_stock'),
                 'is_active' => (bool) ($data['is_active'] ?? $product->is_active),
             ]);
             $product->save();
+
+            return $product->refresh()->load('category');
+        });
+    }
+
+    /**
+     * Updates the three fixed price tiers (Normal, Preferential, VIP) — restricted strictly to general_admin.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function updatePrices(User $actor, Product $product, array $data): Product
+    {
+        if (! $actor->isGeneralAdmin()) {
+            abort(403, 'Únicamente el Administrador puede modificar los precios de los productos.');
+        }
+
+        $normalPrice = $this->normalizeNonNegativeDecimal($data['base_sale_price'] ?? $product->base_sale_price, 'base_sale_price');
+        $preferentialPrice = $this->normalizeNonNegativeDecimal($data['preferential_sale_price'] ?? $product->preferential_sale_price, 'preferential_sale_price');
+        $vipPrice = $this->normalizeNonNegativeDecimal($data['vip_sale_price'] ?? $product->vip_sale_price, 'vip_sale_price');
+
+        return DB::transaction(function () use ($actor, $product, $normalPrice, $preferentialPrice, $vipPrice): Product {
+            $oldPrices = [
+                'base_sale_price' => $this->calculator->roundUnit($product->base_sale_price),
+                'preferential_sale_price' => $this->calculator->roundUnit($product->preferential_sale_price),
+                'vip_sale_price' => $this->calculator->roundUnit($product->vip_sale_price),
+            ];
+
+            $product->update([
+                'base_sale_price' => $normalPrice,
+                'preferential_sale_price' => $preferentialPrice,
+                'vip_sale_price' => $vipPrice,
+            ]);
+
+            $this->auditLogger->log(
+                logName: 'catalog',
+                event: 'product_tier_prices_updated',
+                description: "Precios actualizados para {$product->sku} ({$product->name}): Normal S/ {$normalPrice}, Preferencial S/ {$preferentialPrice}, VIP S/ {$vipPrice}.",
+                subject: $product,
+                causer: $actor,
+                properties: [
+                    'old' => $oldPrices,
+                    'new' => [
+                        'base_sale_price' => $normalPrice,
+                        'preferential_sale_price' => $preferentialPrice,
+                        'vip_sale_price' => $vipPrice,
+                    ],
+                ],
+                branchId: $this->branchContext->branchId(),
+            );
 
             return $product->refresh()->load('category');
         });

@@ -78,6 +78,7 @@ type ProductsPageProps = {
     products: PaginatedResponse<ProductItem>;
     categories: ProductCategoryItem[];
     canManage: boolean;
+    canManagePrices: boolean;
     canManageBranchPrices: boolean;
     canViewCosts: boolean;
     filters: {
@@ -101,6 +102,8 @@ type ProductFormState = {
     is_fractional: boolean;
     tax_affectation: TaxAffectationCode;
     base_sale_price: string;
+    preferential_sale_price: string;
+    vip_sale_price: string;
     cost_price: string;
     minimum_stock: string;
     is_active: boolean;
@@ -118,6 +121,7 @@ export default function ProductsCatalog({
     products,
     categories,
     canManage,
+    canManagePrices,
     canManageBranchPrices,
     canViewCosts,
     filters,
@@ -157,6 +161,8 @@ export default function ProductsCatalog({
         is_fractional: false,
         tax_affectation: 'taxed',
         base_sale_price: '0.00',
+        preferential_sale_price: '0.00',
+        vip_sale_price: '0.00',
         cost_price: '0.00',
         minimum_stock: '0',
         is_active: true,
@@ -210,6 +216,8 @@ export default function ProductsCatalog({
             is_fractional: false,
             tax_affectation: 'taxed',
             base_sale_price: '0.00',
+            preferential_sale_price: '0.00',
+            vip_sale_price: '0.00',
             cost_price: '0.00',
             minimum_stock: '0',
             is_active: true,
@@ -236,6 +244,8 @@ export default function ProductsCatalog({
             is_fractional: product.is_fractional,
             tax_affectation: product.tax_affectation,
             base_sale_price: product.base_sale_price,
+            preferential_sale_price: product.preferential_sale_price,
+            vip_sale_price: product.vip_sale_price,
             cost_price: product.cost_price ?? '0.0000',
             minimum_stock: product.minimum_stock,
             is_active: product.is_active,
@@ -595,13 +605,13 @@ export default function ProductsCatalog({
                                                 scope="col"
                                                 className="px-4 py-3"
                                             >
-                                                SUNAT / IGV
+                                                Unidad
                                             </th>
                                             <th
                                                 scope="col"
                                                 className="px-4 py-3 text-right"
                                             >
-                                                Precio venta
+                                                Tarifas (Normal / Pref. / VIP)
                                             </th>
                                             {canViewCosts && (
                                                 <th
@@ -729,30 +739,26 @@ export default function ProductsCatalog({
                                                     </td>
                                                     <td className="px-4 py-3 text-right font-mono text-xs whitespace-nowrap tabular-nums">
                                                         <p className="text-sm font-semibold text-foreground">
+                                                            Normal:{' '}
                                                             {formatMoney(
-                                                                product.effective_sale_price,
+                                                                product.base_sale_price,
                                                                 company.currency_symbol,
                                                             )}
                                                         </p>
-                                                        {product.is_branch_price_overridden ? (
-                                                            <div className="mt-0.5 space-y-0.5">
-                                                                <Badge variant="warning">
-                                                                    Precio
-                                                                    sucursal
-                                                                </Badge>
-                                                                <p className="text-[11px] text-muted-foreground">
-                                                                    Base:{' '}
-                                                                    {formatMoney(
-                                                                        product.base_sale_price,
-                                                                        company.currency_symbol,
-                                                                    )}
-                                                                </p>
-                                                            </div>
-                                                        ) : (
-                                                            <span className="text-[11px] text-muted-foreground">
-                                                                Precio base
-                                                            </span>
-                                                        )}
+                                                        <p className="text-[11px] text-blue-700">
+                                                            Pref.:{' '}
+                                                            {formatMoney(
+                                                                product.preferential_sale_price,
+                                                                company.currency_symbol,
+                                                            )}
+                                                        </p>
+                                                        <p className="text-[11px] text-emerald-700">
+                                                            VIP:{' '}
+                                                            {formatMoney(
+                                                                product.vip_sale_price,
+                                                                company.currency_symbol,
+                                                            )}
+                                                        </p>
                                                     </td>
                                                     {canViewCosts && (
                                                         <td className="px-4 py-3 text-right font-mono text-xs whitespace-nowrap tabular-nums">
@@ -1265,76 +1271,136 @@ export default function ProductsCatalog({
                                     message={productForm.errors.sunat_unit_code}
                                 />
                             </div>
+                        </div>
 
-                            <div className="space-y-1.5">
-                                <Label htmlFor="prod_tax">
-                                    Afectación IGV{' '}
-                                    <span
-                                        aria-hidden="true"
-                                        className="text-destructive"
-                                    >
-                                        *
-                                    </span>
-                                </Label>
-                                <Select
-                                    value={productForm.data.tax_affectation}
-                                    onValueChange={(value) =>
-                                        productForm.setData(
-                                            'tax_affectation',
-                                            value as TaxAffectationCode,
-                                        )
-                                    }
-                                >
-                                    <SelectTrigger id="prod_tax">
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {TAX_AFFECTATIONS.map((tax) => (
-                                            <SelectItem key={tax} value={tax}>
-                                                {TAX_AFFECTATION_LABELS[tax]}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                                <InputError
-                                    message={productForm.errors.tax_affectation}
-                                />
+                        <div className="space-y-2 rounded-lg border bg-muted/20 p-3">
+                            <div className="flex items-center justify-between">
+                                <p className="text-xs font-semibold text-foreground">
+                                    Tarifas fijas del producto (totales finales
+                                    directos)
+                                </p>
+                                {!canManagePrices && (
+                                    <Badge variant="outline">
+                                        Solo Administrador
+                                    </Badge>
+                                )}
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-3">
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="prod_base_sale_price">
+                                        Precio Normal ({company.currency_symbol}
+                                        ){' '}
+                                        <span
+                                            aria-hidden="true"
+                                            className="text-destructive"
+                                        >
+                                            *
+                                        </span>
+                                    </Label>
+                                    <Input
+                                        id="prod_base_sale_price"
+                                        name="base_sale_price"
+                                        type="text"
+                                        inputMode="decimal"
+                                        disabled={!canManagePrices}
+                                        value={productForm.data.base_sale_price}
+                                        onChange={(e) =>
+                                            productForm.setData(
+                                                'base_sale_price',
+                                                e.target.value,
+                                            )
+                                        }
+                                        required
+                                        aria-invalid={Boolean(
+                                            productForm.errors.base_sale_price,
+                                        )}
+                                    />
+                                    <InputError
+                                        message={
+                                            productForm.errors.base_sale_price
+                                        }
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="prod_preferential_sale_price">
+                                        Precio Preferencial (
+                                        {company.currency_symbol}){' '}
+                                        <span
+                                            aria-hidden="true"
+                                            className="text-destructive"
+                                        >
+                                            *
+                                        </span>
+                                    </Label>
+                                    <Input
+                                        id="prod_preferential_sale_price"
+                                        name="preferential_sale_price"
+                                        type="text"
+                                        inputMode="decimal"
+                                        disabled={!canManagePrices}
+                                        value={
+                                            productForm.data
+                                                .preferential_sale_price
+                                        }
+                                        onChange={(e) =>
+                                            productForm.setData(
+                                                'preferential_sale_price',
+                                                e.target.value,
+                                            )
+                                        }
+                                        required
+                                        aria-invalid={Boolean(
+                                            productForm.errors
+                                                .preferential_sale_price,
+                                        )}
+                                    />
+                                    <InputError
+                                        message={
+                                            productForm.errors
+                                                .preferential_sale_price
+                                        }
+                                    />
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <Label htmlFor="prod_vip_sale_price">
+                                        Precio VIP ({company.currency_symbol}){' '}
+                                        <span
+                                            aria-hidden="true"
+                                            className="text-destructive"
+                                        >
+                                            *
+                                        </span>
+                                    </Label>
+                                    <Input
+                                        id="prod_vip_sale_price"
+                                        name="vip_sale_price"
+                                        type="text"
+                                        inputMode="decimal"
+                                        disabled={!canManagePrices}
+                                        value={productForm.data.vip_sale_price}
+                                        onChange={(e) =>
+                                            productForm.setData(
+                                                'vip_sale_price',
+                                                e.target.value,
+                                            )
+                                        }
+                                        required
+                                        aria-invalid={Boolean(
+                                            productForm.errors.vip_sale_price,
+                                        )}
+                                    />
+                                    <InputError
+                                        message={
+                                            productForm.errors.vip_sale_price
+                                        }
+                                    />
+                                </div>
                             </div>
                         </div>
 
-                        <div className="grid gap-4 sm:grid-cols-3">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="prod_base_sale_price">
-                                    Precio base ({company.currency_symbol}){' '}
-                                    <span
-                                        aria-hidden="true"
-                                        className="text-destructive"
-                                    >
-                                        *
-                                    </span>
-                                </Label>
-                                <Input
-                                    id="prod_base_sale_price"
-                                    name="base_sale_price"
-                                    type="text"
-                                    inputMode="decimal"
-                                    value={productForm.data.base_sale_price}
-                                    onChange={(e) =>
-                                        productForm.setData(
-                                            'base_sale_price',
-                                            e.target.value,
-                                        )
-                                    }
-                                    required
-                                    aria-invalid={Boolean(
-                                        productForm.errors.base_sale_price,
-                                    )}
-                                />
-                                <InputError
-                                    message={productForm.errors.base_sale_price}
-                                />
-                            </div>
-
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <div className="space-y-1.5">
                                 <Label htmlFor="prod_cost_price">
                                     Costo referencial ({company.currency_symbol}

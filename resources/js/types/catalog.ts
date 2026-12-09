@@ -55,6 +55,8 @@ export type ProductItem = {
     is_fractional: boolean;
     tax_affectation: TaxAffectationCode;
     base_sale_price: string;
+    preferential_sale_price: string;
+    vip_sale_price: string;
     branch_override_price: string | null;
     effective_sale_price: string;
     is_branch_price_overridden: boolean;

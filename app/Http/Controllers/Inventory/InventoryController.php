@@ -9,9 +9,12 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Inventory\AdjustStockRequest;
 use App\Http\Requests\Inventory\CloseInventoryMonthRequest;
 use App\Http\Requests\Inventory\UpdateBranchStockSettingsRequest;
+use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\InventoryClosure;
 use App\Models\Product;
+use App\Models\ProductCategory;
+use App\Models\StockTransfer;
 use App\Models\User;
 use App\Services\InventoryService;
 use App\Support\Branch\BranchContext;
@@ -43,6 +46,9 @@ final class InventoryController extends Controller
         $canViewCosts = $actor->can('viewCosts', BranchStock::class);
         $lowStockOnly = $request->query('low_stock') === '1';
         $search = is_string($request->query('search')) ? trim($request->query('search')) : '';
+        $categoryId = is_numeric($request->query('category_id')) && (int) $request->query('category_id') > 0
+            ? (int) $request->query('category_id')
+            : null;
 
         $query = BranchStock::query()
             ->with(['branch', 'product.category'])
@@ -51,6 +57,12 @@ final class InventoryController extends Controller
 
         if ($lowStockOnly) {
             $query->whereColumn('available_stock', '<=', 'min_stock');
+        }
+
+        if ($categoryId !== null) {
+            $query->whereHas('product', static function ($productQuery) use ($categoryId): void {
+                $productQuery->where('product_category_id', $categoryId);
+            });
         }
 
         if ($search !== '') {
@@ -78,6 +90,9 @@ final class InventoryController extends Controller
                 'sku' => $stock->product->sku,
                 'product_name' => $stock->product->name,
                 'category_name' => $stock->product->category?->name,
+                'base_sale_price' => $this->calculator->roundUnit($stock->product->base_sale_price),
+                'preferential_sale_price' => $this->calculator->roundUnit($stock->product->preferential_sale_price),
+                'vip_sale_price' => $this->calculator->roundUnit($stock->product->vip_sale_price),
                 'sunat_unit_code' => $stock->product->sunat_unit_code->value,
                 'is_fractional' => $stock->product->is_fractional,
                 'physical_stock' => $this->calculator->roundUnit($stock->physical_stock),
@@ -154,16 +169,80 @@ final class InventoryController extends Controller
             ->values()
             ->all();
 
+        $categories = ProductCategory::query()
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(static fn (ProductCategory $cat): array => [
+                'id' => $cat->id,
+                'name' => $cat->name,
+            ])
+            ->values()
+            ->all();
+
+        $branches = Branch::query()
+            ->where('is_active', true)
+            ->orderByDesc('is_main')
+            ->orderBy('code')
+            ->get(['id', 'code', 'name', 'is_main'])
+            ->map(static fn (Branch $b): array => [
+                'id' => $b->id,
+                'code' => $b->code,
+                'name' => $b->name,
+                'is_main' => $b->is_main,
+            ])
+            ->values()
+            ->all();
+
+        $recentTransfersQuery = StockTransfer::query()
+            ->with(['sourceBranch:id,code,name', 'destinationBranch:id,code,name', 'creator:id,name', 'items'])
+            ->orderByDesc('transferred_at')
+            ->orderByDesc('id')
+            ->limit(15);
+
+        if ($actor->branch_id !== null) {
+            $recentTransfersQuery->where(static function ($q) use ($actor): void {
+                $q->where('source_branch_id', $actor->branch_id)
+                    ->orWhere('destination_branch_id', $actor->branch_id);
+            });
+        } elseif ($this->branchContext->branchId() !== null) {
+            $activeBranchId = $this->branchContext->branchId();
+            $recentTransfersQuery->where(static function ($q) use ($activeBranchId): void {
+                $q->where('source_branch_id', $activeBranchId)
+                    ->orWhere('destination_branch_id', $activeBranchId);
+            });
+        }
+
+        $recentTransfers = $recentTransfersQuery->get()->map(static fn (StockTransfer $t): array => [
+            'id' => $t->id,
+            'transfer_number' => $t->transfer_number,
+            'source_branch_label' => "{$t->sourceBranch->code} — {$t->sourceBranch->name}",
+            'destination_branch_label' => "{$t->destinationBranch->code} — {$t->destinationBranch->name}",
+            'created_by_name' => $t->creator->name,
+            'items_count' => $t->items->count(),
+            'transferred_at' => $t->transferred_at->copy()->timezone($timezone)->format('d/m/Y H:i:s'),
+            'receipt_url' => route('inventory.transfers.receipt', $t),
+        ])->values()->all();
+
+        $lastTransferReceipt = $request->session()->get('last_transfer_receipt');
+
         $props = [
             'stocks' => $paginator,
             'closures' => $closures,
             'products' => $products,
+            'categories' => $categories,
+            'branches' => $branches,
+            'recentTransfers' => $recentTransfers,
+            'lastTransferReceipt' => is_array($lastTransferReceipt) ? $lastTransferReceipt : null,
             'lowStockCount' => $lowStockCount,
             'canAdjust' => $actor->can('adjust', BranchStock::class) && $this->branchContext->isResolved(),
+            'canTransfer' => $actor->can('adjust', BranchStock::class) && count($branches) >= 2,
+            'canManagePrices' => $actor->can('managePrices', Product::class),
             'canClosePeriod' => $actor->can('closePeriod', BranchStock::class) && $this->branchContext->isResolved(),
             'canViewCosts' => $canViewCosts,
             'filters' => [
                 'search' => $search,
+                'category_id' => $categoryId !== null ? (string) $categoryId : '',
                 'low_stock' => $lowStockOnly,
             ],
         ];

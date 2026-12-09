@@ -51,11 +51,11 @@ export const TAX_REGIME_LABELS: Record<TaxRegimeCode, string> = {
 };
 
 export const TAX_REGIME_DESCRIPTIONS: Record<TaxRegimeCode, string> = {
-    NRUS: 'Bloquea la emisión de Facturas y no discrimina IGV. Solo emite boletas o notas de venta.',
-    RER: 'Permite emitir Boletas y Facturas con IGV discriminado.',
-    RMT: 'Régimen para micro y pequeñas empresas; permite Boletas, Facturas y control de IGV referencial.',
+    NRUS: 'Nuevo RUS: permite emitir boletas y notas de venta con totales finales directos.',
+    RER: 'Régimen Especial de Renta: permite emitir boletas y facturas con totales finales directos.',
+    RMT: 'Régimen MYPE Tributario: permite emitir boletas y facturas con totales finales directos.',
     GENERAL:
-        'Régimen sin límite de ingresos; permite todos los comprobantes SUNAT e IGV discriminado.',
+        'Régimen General: permite emitir todos los comprobantes con totales finales directos.',
 };
 
 export const CURRENCY_LABELS: Record<CurrencyCodeValue, string> = {
@@ -171,7 +171,7 @@ export const SUNAT_UNIT_LABELS: Record<SunatUnitCodeValue, string> = {
 };
 
 export const TAX_AFFECTATION_LABELS: Record<TaxAffectationCode, string> = {
-    taxed: 'Gravado (IGV)',
+    taxed: 'Estándar',
     exempt: 'Exonerado',
     unaffected: 'Inafecto',
 };
@@ -226,6 +226,8 @@ export const STOCK_MOVEMENT_TYPE_LABELS: Record<StockMovementTypeCode, string> =
         supplier_return_out: 'Devolución a proveedor',
         adjustment_in: 'Ajuste manual (+)',
         adjustment_out: 'Ajuste manual (−)',
+        transfer_in: 'Traslado entre sedes (Ingreso)',
+        transfer_out: 'Traslado entre sedes (Salida)',
     };
 
 export const PURCHASE_DOCUMENT_TYPE_LABELS: Record<
@@ -533,7 +535,7 @@ export const AUDIT_LOG_CATEGORY_LABELS: Record<string, string> = {
     purchases: 'Compras',
     service_orders: 'Órdenes de servicio (Taller)',
     invoices: 'Comprobantes y liquidaciones',
-    pos: 'Punto de Venta (POS)',
+    pos: 'Venta',
     payments: 'Pagos e imputaciones',
     payment_catalogs: 'Catálogos de medios de pago',
     returns: 'Devoluciones internas',

@@ -24,6 +24,11 @@ final class ProductPolicy
         return $user->is_active && $user->can('products.manage');
     }
 
+    public function managePrices(User $user): bool
+    {
+        return $user->is_active && $user->isGeneralAdmin();
+    }
+
     public function manageBranchPrice(User $user): bool
     {
         return $user->is_active && $user->can('branch_prices.manage');

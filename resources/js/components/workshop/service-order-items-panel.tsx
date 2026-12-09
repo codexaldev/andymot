@@ -383,7 +383,7 @@ export function ServiceOrderItemsPanel({
         isWarrantyOrder,
     ]);
 
-    const settlementTaxPreview = useMemo(
+    const _settlementTaxPreview = useMemo(
         () =>
             previewTaxBreakdown(
                 order.items_summary.approved_client_total,
@@ -2421,32 +2421,6 @@ export function ServiceOrderItemsPanel({
                                     {TAX_REGIME_LABELS[taxContext.tax_regime]}
                                 </span>
                             </div>
-                            {taxContext.discriminates_igv && (
-                                <>
-                                    <div className="flex justify-between">
-                                        <span className="text-muted-foreground">
-                                            Op. gravada estimada
-                                        </span>
-                                        <span className="font-mono">
-                                            {formatMoney(
-                                                settlementTaxPreview.base,
-                                                currency,
-                                            )}
-                                        </span>
-                                    </div>
-                                    <div className="flex justify-between">
-                                        <span className="text-muted-foreground">
-                                            IGV ({taxContext.default_igv_rate}%)
-                                        </span>
-                                        <span className="font-mono">
-                                            {formatMoney(
-                                                settlementTaxPreview.tax,
-                                                currency,
-                                            )}
-                                        </span>
-                                    </div>
-                                </>
-                            )}
                             <div className="flex justify-between border-t pt-1.5 text-sm font-bold">
                                 <span>Total del comprobante</span>
                                 <span className="font-mono text-primary">

@@ -11,7 +11,9 @@ export type StockMovementTypeCode =
     | 'customer_return_in'
     | 'supplier_return_out'
     | 'adjustment_in'
-    | 'adjustment_out';
+    | 'adjustment_out'
+    | 'transfer_in'
+    | 'transfer_out';
 
 export type PurchaseDocumentTypeCode =
     | 'factura'
@@ -35,6 +37,9 @@ export type BranchStockItem = {
     sku: string;
     product_name: string;
     category_name: string | null;
+    base_sale_price: string;
+    preferential_sale_price: string;
+    vip_sale_price: string;
     sunat_unit_code: SunatProductUnitCode;
     is_fractional: boolean;
     physical_stock: string;

@@ -184,16 +184,6 @@
                 <td class="right mono">{{ $currencySymbol }} {{ $invoice->discount_total }}</td>
             </tr>
         @endif
-        @if ($discriminatesIgv)
-            <tr>
-                <td>Op. Gravada:</td>
-                <td class="right mono">{{ $currencySymbol }} {{ $invoice->taxable_amount }}</td>
-            </tr>
-            <tr>
-                <td>IGV ({{ rtrim(rtrim($invoice->tax_rate_percent, '0'), '.') }}%):</td>
-                <td class="right mono">{{ $currencySymbol }} {{ $invoice->tax_amount }}</td>
-            </tr>
-        @endif
         <tr class="total-row">
             <td>TOTAL:</td>
             <td class="right mono">{{ $currencySymbol }} {{ $invoice->total }}</td>

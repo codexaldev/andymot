@@ -16,6 +16,8 @@ enum StockMovementType: string
     case SupplierReturnOut = 'supplier_return_out';
     case AdjustmentIn = 'adjustment_in';
     case AdjustmentOut = 'adjustment_out';
+    case TransferIn = 'transfer_in';
+    case TransferOut = 'transfer_out';
 
     /**
      * @return list<string>
@@ -31,7 +33,7 @@ enum StockMovementType: string
     public function isInbound(): bool
     {
         return match ($this) {
-            self::OpeningBalance, self::PurchaseIn, self::DirectIn, self::CustomerReturnIn, self::AdjustmentIn => true,
+            self::OpeningBalance, self::PurchaseIn, self::DirectIn, self::CustomerReturnIn, self::AdjustmentIn, self::TransferIn => true,
             default => false,
         };
     }

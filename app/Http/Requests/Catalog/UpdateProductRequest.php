@@ -61,6 +61,8 @@ final class UpdateProductRequest extends FormRequest
             'is_fractional' => ['sometimes', 'boolean'],
             'tax_affectation' => ['required', 'string', Rule::enum(TaxAffectation::class)],
             'base_sale_price' => ['required', 'numeric', 'min:0', 'regex:/^\d{1,8}(\.\d{1,4})?$/'],
+            'preferential_sale_price' => ['nullable', 'numeric', 'min:0', 'regex:/^\d{1,8}(\.\d{1,4})?$/'],
+            'vip_sale_price' => ['nullable', 'numeric', 'min:0', 'regex:/^\d{1,8}(\.\d{1,4})?$/'],
             'cost_price' => ['required', 'numeric', 'min:0', 'regex:/^\d{1,8}(\.\d{1,4})?$/'],
             'minimum_stock' => ['nullable', 'numeric', 'min:0', 'regex:/^\d{1,8}(\.\d{1,4})?$/'],
             'is_active' => ['sometimes', 'boolean'],

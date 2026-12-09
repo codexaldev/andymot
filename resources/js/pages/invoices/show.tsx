@@ -603,37 +603,7 @@ export default function InvoiceShow({
                     </div>
 
                     <div className="ml-auto max-w-sm space-y-1.5 rounded-lg border bg-muted/30 p-4 text-xs">
-                        {invoice.discriminates_igv && (
-                            <>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">
-                                        Op. gravada
-                                    </span>
-                                    <span className="font-mono">
-                                        {formatMoney(
-                                            invoice.taxable_amount,
-                                            currency,
-                                        )}
-                                    </span>
-                                </div>
-                                <div className="flex justify-between">
-                                    <span className="text-muted-foreground">
-                                        IGV (
-                                        {formatQuantity(
-                                            invoice.tax_rate_percent,
-                                        )}
-                                        %)
-                                    </span>
-                                    <span className="font-mono">
-                                        {formatMoney(
-                                            invoice.tax_amount,
-                                            currency,
-                                        )}
-                                    </span>
-                                </div>
-                            </>
-                        )}
-                        <div className="flex justify-between border-t pt-2 text-sm font-bold">
+                        <div className="flex justify-between text-sm font-bold">
                             <span>Total emitido</span>
                             <span className="font-mono text-primary">
                                 {formatMoney(invoice.total, currency)}

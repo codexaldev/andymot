@@ -43,12 +43,11 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/app-layout';
-import { formatMoney, previewTaxBreakdown, roundTotal } from '@/lib/decimal';
+import { roundTotal } from '@/lib/decimal';
 import {
     ACTIVE_STATUS_LABELS,
     CURRENCY_LABELS,
@@ -92,7 +91,6 @@ export default function CompanySettings({
     companySetting,
     taxRates,
 }: CompanySettingsPageProps) {
-    const [previewAmount, setPreviewAmount] = useState('118.00');
     const [taxDialogOpen, setTaxDialogOpen] = useState(false);
     const [editingTaxRate, setEditingTaxRate] = useState<TaxRateItem | null>(
         null,
@@ -127,17 +125,6 @@ export default function CompanySettings({
         is_default: false,
         is_active: true,
     });
-
-    const defaultActiveRate =
-        taxRates.find((item) => item.is_default && item.is_active) ??
-        taxRates[0] ??
-        null;
-
-    const previewRateValue = defaultActiveRate?.rate ?? '18.0000';
-    const previewBreakdown = previewTaxBreakdown(
-        previewAmount,
-        previewRateValue,
-    );
 
     const isNrus = companyForm.data.tax_regime === 'NRUS';
 
@@ -1059,88 +1046,10 @@ export default function CompanySettings({
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-4">
-                                {isNrus ? (
-                                    <Alert variant="warning">
-                                        <AlertTriangle />
-                                        <AlertDescription>
-                                            El régimen NRUS no discrimina IGV.
-                                            El desglose de IGV estimado se
-                                            mantiene oculto.
-                                        </AlertDescription>
-                                    </Alert>
-                                ) : (
-                                    <>
-                                        <div className="space-y-1.5">
-                                            <Label htmlFor="preview_amount">
-                                                Monto total con impuesto (
-                                                {
-                                                    companyForm.data
-                                                        .currency_symbol
-                                                }
-                                                )
-                                            </Label>
-                                            <Input
-                                                id="preview_amount"
-                                                type="text"
-                                                inputMode="decimal"
-                                                value={previewAmount}
-                                                onChange={(e) =>
-                                                    setPreviewAmount(
-                                                        e.target.value,
-                                                    )
-                                                }
-                                            />
-                                        </div>
-
-                                        <Separator />
-
-                                        <dl className="space-y-2 text-sm">
-                                            <div className="flex justify-between">
-                                                <dt className="text-muted-foreground">
-                                                    Base imponible
-                                                </dt>
-                                                <dd className="font-mono font-medium">
-                                                    {formatMoney(
-                                                        previewBreakdown.base,
-                                                        companyForm.data
-                                                            .currency_symbol,
-                                                    )}
-                                                </dd>
-                                            </div>
-                                            <div className="flex justify-between">
-                                                <dt className="text-muted-foreground">
-                                                    IGV estimado (
-                                                    {roundTotal(
-                                                        previewRateValue,
-                                                    )}
-                                                    %)
-                                                </dt>
-                                                <dd className="font-mono font-medium">
-                                                    {formatMoney(
-                                                        previewBreakdown.tax,
-                                                        companyForm.data
-                                                            .currency_symbol,
-                                                    )}
-                                                </dd>
-                                            </div>
-                                            <Separator />
-                                            <div className="flex justify-between font-semibold">
-                                                <dt>Total</dt>
-                                                <dd className="font-mono">
-                                                    {formatMoney(
-                                                        previewBreakdown.total,
-                                                        companyForm.data
-                                                            .currency_symbol,
-                                                    )}
-                                                </dd>
-                                            </div>
-                                        </dl>
-                                        <p className="text-xs text-muted-foreground">
-                                            IGV estimado (referencial — no
-                                            sustituye declaración SUNAT).
-                                        </p>
-                                    </>
-                                )}
+                                <p className="text-sm text-muted-foreground">
+                                    El sistema opera con totales finales
+                                    directos sin desglose de impuestos.
+                                </p>
                             </CardContent>
                         </Card>
                     </div>

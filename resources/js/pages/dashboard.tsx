@@ -8,7 +8,6 @@ import {
     Calendar,
     ClipboardCheck,
     CreditCard,
-    Percent,
     Receipt,
     ShieldCheck,
     TrendingUp,
@@ -238,8 +237,8 @@ export default function Dashboard({
                     <AlertTriangle />
                     <AlertTitle>Régimen tributario NRUS activo</AlertTitle>
                     <AlertDescription>
-                        En el Nuevo RUS no se permite emitir Facturas ni se
-                        muestra el cálculo de IGV estimado referencial.
+                        En el Nuevo RUS solo se emiten boletas y notas de venta
+                        con totales finales directos.
                     </AlertDescription>
                 </Alert>
             )}
@@ -430,48 +429,6 @@ export default function Dashboard({
                         )}
                     </CardContent>
                 </Card>
-
-                {!isNrus && metrics.kpis.referential_igv && (
-                    <Card className="border-primary/30 bg-primary/5">
-                        <CardHeader className="pb-2">
-                            <div className="flex items-center justify-between">
-                                <CardDescription className="font-medium text-foreground">
-                                    IGV estimado (referencial — no sustituye
-                                    declaración SUNAT)
-                                </CardDescription>
-                                <Percent className="size-4 text-primary" />
-                            </div>
-                            <CardTitle className="text-2xl">
-                                {formatMoney(
-                                    metrics.kpis.referential_igv
-                                        .estimated_net_igv,
-                                    currency,
-                                )}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-0.5 text-xs text-muted-foreground">
-                            <p>
-                                IGV ventas (neto NC/ND):{' '}
-                                <strong className="text-foreground">
-                                    {formatMoney(
-                                        metrics.kpis.referential_igv.sales_igv,
-                                        currency,
-                                    )}
-                                </strong>
-                            </p>
-                            <p>
-                                Crédito fiscal compras:{' '}
-                                <strong className="text-foreground">
-                                    {formatMoney(
-                                        metrics.kpis.referential_igv
-                                            .purchases_igv_credit,
-                                        currency,
-                                    )}
-                                </strong>
-                            </p>
-                        </CardContent>
-                    </Card>
-                )}
             </div>
 
             {/* Charts Grid */}

@@ -1,6 +1,5 @@
 import { Link, router, useForm, useHttp, usePage } from '@inertiajs/react';
 import {
-    AlertTriangle,
     Eye,
     FilterX,
     History,
@@ -14,7 +13,6 @@ import {
 import type { FormEvent } from 'react';
 import { useMemo, useState } from 'react';
 import { InputError } from '@/components/input-error';
-import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -42,7 +40,6 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { AppLayout } from '@/layouts/app-layout';
 import {
@@ -56,7 +53,6 @@ import {
     PAYMENT_CONDITION_LABELS,
     PURCHASE_DOCUMENT_TYPE_LABELS,
     TAX_AFFECTATION_LABELS,
-    TAX_REGIME_LABELS,
 } from '@/lib/labels';
 import {
     index as purchasesIndex,
@@ -119,12 +115,10 @@ export default function PurchasesIndex({
     suppliers,
     products,
     canCreate,
-    taxRegime,
     discriminatesIgv,
-    taxCreditPenTotal,
     filters,
 }: PurchasesPageProps) {
-    const { auth, company, branchContext } = usePage<SharedPageProps>().props;
+    const { auth, branchContext } = usePage<SharedPageProps>().props;
     const [search, setSearch] = useState(filters.search);
     const [supplierFilter, setSupplierFilter] = useState(
         filters.supplier_id || 'all',
@@ -172,7 +166,7 @@ export default function PurchasesIndex({
         issued_at: today,
         payment_condition: 'cash',
         due_date: '',
-        is_tax_credit_eligible: discriminatesIgv,
+        is_tax_credit_eligible: false,
         notes: '',
         items: [
             {
@@ -383,35 +377,6 @@ export default function PurchasesIndex({
             title="Compras e ingreso a almacén"
             subtitle="Registro aislado por sucursal con conversión PEN/USD, ingreso automático a Kardex, recálculo de CPP e historial de costos"
         >
-            {!discriminatesIgv ? (
-                <Alert variant="warning">
-                    <AlertTriangle />
-                    <AlertDescription>
-                        El régimen tributario activo es{' '}
-                        <strong>{TAX_REGIME_LABELS[taxRegime]}</strong>: las
-                        compras no generan crédito fiscal IGV discriminado y el
-                        costo total ingresa directamente al CPP del inventario.
-                    </AlertDescription>
-                </Alert>
-            ) : (
-                taxCreditPenTotal !== null && (
-                    <Card>
-                        <CardHeader className="pb-2">
-                            <CardDescription>
-                                IGV estimado de compras elegibles (referencial —
-                                no sustituye declaración SUNAT)
-                            </CardDescription>
-                            <CardTitle className="font-mono text-2xl tabular-nums">
-                                {formatMoney(
-                                    taxCreditPenTotal,
-                                    company.currency_symbol,
-                                )}
-                            </CardTitle>
-                        </CardHeader>
-                    </Card>
-                )
-            )}
-
             <Card>
                 <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="space-y-1">
@@ -1047,33 +1012,6 @@ export default function PurchasesIndex({
                             </div>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 rounded-lg border p-3">
-                            <div>
-                                <Label htmlFor="pur_tax_credit">
-                                    Aplica crédito fiscal IGV
-                                </Label>
-                                <p className="text-xs text-muted-foreground">
-                                    {supportsCredit
-                                        ? 'Los costos unitarios ingresados se tratan como valor neto (+18% IGV).'
-                                        : 'No disponible para el régimen NRUS o este tipo de comprobante.'}
-                                </p>
-                            </div>
-                            <Switch
-                                id="pur_tax_credit"
-                                disabled={!supportsCredit}
-                                checked={
-                                    supportsCredit &&
-                                    form.data.is_tax_credit_eligible
-                                }
-                                onCheckedChange={(checked) =>
-                                    form.setData(
-                                        'is_tax_credit_eligible',
-                                        checked,
-                                    )
-                                }
-                            />
-                        </div>
-
                         <div className="space-y-3">
                             <div className="flex items-center justify-between">
                                 <Label>Ítems de compra</Label>
@@ -1202,27 +1140,10 @@ export default function PurchasesIndex({
                         </div>
 
                         <div className="rounded-lg border bg-muted/30 p-3 text-right font-mono text-xs tabular-nums">
-                            <p>
-                                Subtotal:{' '}
-                                {CURRENCY_SYMBOLS[form.data.currency_code]}{' '}
-                                {roundTotal(previewTotals.subtotal)}
-                            </p>
-                            {supportsCredit &&
-                                form.data.is_tax_credit_eligible && (
-                                    <p>
-                                        IGV (18%):{' '}
-                                        {
-                                            CURRENCY_SYMBOLS[
-                                                form.data.currency_code
-                                            ]
-                                        }{' '}
-                                        {roundTotal(previewTotals.tax)}
-                                    </p>
-                                )}
                             <p className="text-sm font-bold text-foreground">
                                 Total:{' '}
                                 {CURRENCY_SYMBOLS[form.data.currency_code]}{' '}
-                                {roundTotal(previewTotals.total)}
+                                {roundTotal(previewTotals.subtotal)}
                             </p>
                             {form.data.currency_code === 'USD' && (
                                 <p className="text-muted-foreground">

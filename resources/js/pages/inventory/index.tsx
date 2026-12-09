@@ -6,8 +6,12 @@ import {
     FilterX,
     Lock,
     MapPin,
+    Plus,
+    Printer,
     Search,
     SlidersHorizontal,
+    Tag,
+    Trash2,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
@@ -60,17 +64,51 @@ import type {
     SharedPageProps,
 } from '@/types';
 
+type CategoryOption = {
+    id: number;
+    name: string;
+};
+
+type BranchOption = {
+    id: number;
+    code: string;
+    name: string;
+    is_main: boolean;
+};
+
+type RecentTransferRow = {
+    id: number;
+    transfer_number: string;
+    source_branch_label: string;
+    destination_branch_label: string;
+    created_by_name: string;
+    items_count: number;
+    transferred_at: string;
+    receipt_url: string;
+};
+
 type InventoryPageProps = {
     stocks: PaginatedResponse<BranchStockItem>;
     closures: InventoryClosureItem[];
     products: InventoryProductOption[];
+    categories: CategoryOption[];
+    branches: BranchOption[];
+    recentTransfers: RecentTransferRow[];
+    lastTransferReceipt: {
+        id: number;
+        transfer_number: string;
+        receipt_url: string;
+    } | null;
     lowStockCount: number;
     totalInventoryValue?: string | null;
     canAdjust: boolean;
+    canTransfer: boolean;
+    canManagePrices: boolean;
     canClosePeriod: boolean;
     canViewCosts: boolean;
     filters: {
         search: string;
+        category_id: string;
         low_stock: boolean;
     };
 };
@@ -94,15 +132,22 @@ export default function InventoryIndex({
     stocks,
     closures,
     products,
+    categories,
+    branches,
+    recentTransfers,
+    lastTransferReceipt,
     lowStockCount,
     totalInventoryValue,
     canAdjust,
+    canTransfer,
+    canManagePrices,
     canClosePeriod,
     canViewCosts,
     filters,
 }: InventoryPageProps) {
     const { auth, company, branchContext } = usePage<SharedPageProps>().props;
     const [search, setSearch] = useState(filters.search);
+    const [categoryId, setCategoryId] = useState(filters.category_id || 'all');
     const [lowStockOnly, setLowStockOnly] = useState(filters.low_stock);
 
     const [adjustOpen, setAdjustOpen] = useState(false);
@@ -110,6 +155,43 @@ export default function InventoryIndex({
         null,
     );
     const [closeMonthOpen, setCloseMonthOpen] = useState(false);
+    const [pricingStock, setPricingStock] = useState<BranchStockItem | null>(
+        null,
+    );
+    const [transferOpen, setTransferOpen] = useState(false);
+
+    const defaultSourceId = branchContext?.current_branch
+        ? String(branchContext.current_branch.id)
+        : branches[0]
+          ? String(branches[0].id)
+          : '';
+    const defaultDestId =
+        branches.find((b) => String(b.id) !== defaultSourceId)?.id !== undefined
+            ? String(branches.find((b) => String(b.id) !== defaultSourceId)?.id)
+            : '';
+
+    const priceForm = useForm({
+        base_sale_price: '0.00',
+        preferential_sale_price: '0.00',
+        vip_sale_price: '0.00',
+    });
+
+    const transferForm = useForm<{
+        source_branch_id: string;
+        destination_branch_id: string;
+        notes: string;
+        items: Array<{ product_id: string; quantity: string }>;
+    }>({
+        source_branch_id: defaultSourceId,
+        destination_branch_id: defaultDestId,
+        notes: '',
+        items: [
+            {
+                product_id: products[0] ? String(products[0].id) : '',
+                quantity: '1',
+            },
+        ],
+    });
 
     const now = new Date();
 
@@ -139,6 +221,7 @@ export default function InventoryIndex({
             inventoryIndex.url(),
             {
                 search: search || undefined,
+                category_id: categoryId !== 'all' ? categoryId : undefined,
                 low_stock: lowStockOnly ? '1' : undefined,
             },
             { preserveState: true, replace: true },
@@ -147,8 +230,69 @@ export default function InventoryIndex({
 
     function handleResetFilters(): void {
         setSearch('');
+        setCategoryId('all');
         setLowStockOnly(false);
         router.get(inventoryIndex.url(), {}, { replace: true });
+    }
+
+    function openPriceEditor(stock: BranchStockItem): void {
+        setPricingStock(stock);
+        priceForm.setData({
+            base_sale_price: stock.base_sale_price,
+            preferential_sale_price: stock.preferential_sale_price,
+            vip_sale_price: stock.vip_sale_price,
+        });
+        priceForm.clearErrors();
+    }
+
+    function handlePriceSubmit(event: FormEvent<HTMLFormElement>): void {
+        event.preventDefault();
+        if (!pricingStock) {
+            return;
+        }
+        priceForm.patch(`/products/${pricingStock.product_id}/prices`, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setPricingStock(null);
+            },
+        });
+    }
+
+    function openTransferDialog(): void {
+        transferForm.setData({
+            source_branch_id: defaultSourceId,
+            destination_branch_id: defaultDestId,
+            notes: '',
+            items: [
+                {
+                    product_id: products[0] ? String(products[0].id) : '',
+                    quantity: '1',
+                },
+            ],
+        });
+        transferForm.clearErrors();
+        setTransferOpen(true);
+    }
+
+    function handleTransferSubmit(event: FormEvent<HTMLFormElement>): void {
+        event.preventDefault();
+        transferForm.transform((data) => ({
+            source_branch_id: Number(data.source_branch_id),
+            destination_branch_id: Number(data.destination_branch_id),
+            notes: data.notes.trim() === '' ? null : data.notes.trim(),
+            items: data.items
+                .filter((line) => line.product_id !== '')
+                .map((line) => ({
+                    product_id: Number(line.product_id),
+                    quantity: line.quantity,
+                })),
+        }));
+        transferForm.post('/inventory/transfers', {
+            preserveScroll: true,
+            onSuccess: () => {
+                setTransferOpen(false);
+            },
+        });
     }
 
     function openAdjust(productId?: number): void {
@@ -293,6 +437,30 @@ export default function InventoryIndex({
                 )}
             </div>
 
+            {lastTransferReceipt && (
+                <Alert variant="success">
+                    <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                        <span>
+                            Boleta de traslado{' '}
+                            <strong className="font-mono">
+                                #{lastTransferReceipt.transfer_number}
+                            </strong>{' '}
+                            generada y registrada en auditoría.
+                        </span>
+                        <Button size="sm" variant="outline" asChild>
+                            <a
+                                href={lastTransferReceipt.receipt_url}
+                                target="_blank"
+                                rel="noreferrer"
+                            >
+                                <Printer className="size-4" />
+                                Ver / Imprimir boleta
+                            </a>
+                        </Button>
+                    </AlertDescription>
+                </Alert>
+            )}
+
             <Tabs defaultValue="stocks">
                 <TabsList
                     aria-label="Secciones de inventario"
@@ -304,6 +472,13 @@ export default function InventoryIndex({
                     >
                         <Boxes className="size-4" />
                         Existencias ({stocks.total})
+                    </TabsTrigger>
+                    <TabsTrigger
+                        value="transfers"
+                        className="border-b-2 border-transparent data-[state=active]:border-primary"
+                    >
+                        <ArrowLeftRight className="size-4" />
+                        Traslados ({recentTransfers.length})
                     </TabsTrigger>
                     <TabsTrigger
                         value="closures"
@@ -335,6 +510,16 @@ export default function InventoryIndex({
                                         Ver Kardex
                                     </Link>
                                 </Button>
+                                {canTransfer && (
+                                    <Button
+                                        type="button"
+                                        variant="secondary"
+                                        onClick={openTransferDialog}
+                                    >
+                                        <ArrowLeftRight className="size-4" />
+                                        Trasladar entre sedes
+                                    </Button>
+                                )}
                                 {auth.can.adjust_inventory && (
                                     <Button
                                         type="button"
@@ -352,21 +537,48 @@ export default function InventoryIndex({
                             <search>
                                 <form
                                     onSubmit={handleFilter}
-                                    className="grid gap-3 rounded-lg border bg-muted/30 p-4 sm:grid-cols-3"
+                                    className="grid gap-3 rounded-lg border bg-muted/30 p-4 sm:grid-cols-4"
                                 >
                                     <div className="space-y-1">
                                         <Label htmlFor="inv_search">
-                                            Buscar
+                                            Buscar producto
                                         </Label>
                                         <Input
                                             id="inv_search"
                                             type="search"
-                                            placeholder="SKU, OEM Bajaj, nombre o anaquel..."
+                                            placeholder="Nombre, SKU, OEM o anaquel..."
                                             value={search}
                                             onChange={(e) =>
                                                 setSearch(e.target.value)
                                             }
                                         />
+                                    </div>
+
+                                    <div className="space-y-1">
+                                        <Label htmlFor="inv_category">
+                                            Sección / Categoría
+                                        </Label>
+                                        <Select
+                                            value={categoryId}
+                                            onValueChange={setCategoryId}
+                                        >
+                                            <SelectTrigger id="inv_category">
+                                                <SelectValue placeholder="Todas las secciones" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="all">
+                                                    Todas las secciones
+                                                </SelectItem>
+                                                {categories.map((cat) => (
+                                                    <SelectItem
+                                                        key={cat.id}
+                                                        value={String(cat.id)}
+                                                    >
+                                                        {cat.name}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
                                     </div>
 
                                     <div className="flex items-end pb-1">
@@ -442,6 +654,12 @@ export default function InventoryIndex({
                                                 className="px-4 py-3 text-right"
                                             >
                                                 Reservado
+                                            </th>
+                                            <th
+                                                scope="col"
+                                                className="px-4 py-3 text-right"
+                                            >
+                                                Tarifas (Normal / Pref. / VIP)
                                             </th>
                                             <th
                                                 scope="col"
@@ -528,6 +746,29 @@ export default function InventoryIndex({
                                                     <td className="px-4 py-3 text-right font-mono text-xs text-muted-foreground tabular-nums">
                                                         {stock.reserved_stock}
                                                     </td>
+                                                    <td className="px-4 py-3 text-right font-mono text-[11px] whitespace-nowrap tabular-nums">
+                                                        <p className="font-semibold text-foreground">
+                                                            N:{' '}
+                                                            {formatMoney(
+                                                                stock.base_sale_price,
+                                                                company.currency_symbol,
+                                                            )}
+                                                        </p>
+                                                        <p className="text-blue-700">
+                                                            P:{' '}
+                                                            {formatMoney(
+                                                                stock.preferential_sale_price,
+                                                                company.currency_symbol,
+                                                            )}
+                                                        </p>
+                                                        <p className="text-emerald-700">
+                                                            V:{' '}
+                                                            {formatMoney(
+                                                                stock.vip_sale_price,
+                                                                company.currency_symbol,
+                                                            )}
+                                                        </p>
+                                                    </td>
                                                     <td className="px-4 py-3 text-right font-mono text-sm font-semibold tabular-nums">
                                                         {stock.available_stock}
                                                     </td>
@@ -567,6 +808,21 @@ export default function InventoryIndex({
                                                     )}
                                                     <td className="px-4 py-3 text-right">
                                                         <div className="flex justify-end gap-1.5">
+                                                            {canManagePrices && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() =>
+                                                                        openPriceEditor(
+                                                                            stock,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <Tag className="size-3.5" />
+                                                                    Precios
+                                                                </Button>
+                                                            )}
                                                             <Button
                                                                 variant="outline"
                                                                 size="sm"
@@ -673,6 +929,117 @@ export default function InventoryIndex({
                                     </div>
                                 </div>
                             )}
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="transfers">
+                    <Card>
+                        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                            <div>
+                                <CardTitle className="flex items-center gap-2">
+                                    <ArrowLeftRight className="size-5 text-primary" />
+                                    Boletas de traslado entre sedes
+                                </CardTitle>
+                                <CardDescription>
+                                    Historial de traslados atómicos entre sedes
+                                    con boleta imprimible.
+                                </CardDescription>
+                            </div>
+                            {canTransfer && (
+                                <Button
+                                    type="button"
+                                    onClick={openTransferDialog}
+                                >
+                                    <Plus className="size-4" />
+                                    Nuevo traslado
+                                </Button>
+                            )}
+                        </CardHeader>
+                        <CardContent>
+                            <div className="overflow-x-auto rounded-lg border">
+                                <table className="w-full text-left text-sm">
+                                    <thead className="border-b bg-muted/50 text-xs text-muted-foreground uppercase">
+                                        <tr>
+                                            <th className="px-4 py-3">
+                                                N° Boleta
+                                            </th>
+                                            <th className="px-4 py-3">
+                                                Origen → Destino
+                                            </th>
+                                            <th className="px-4 py-3">
+                                                Responsable
+                                            </th>
+                                            <th className="px-4 py-3">
+                                                Fecha y hora
+                                            </th>
+                                            <th className="px-4 py-3 text-right">
+                                                Boleta
+                                            </th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y">
+                                        {recentTransfers.length === 0 ? (
+                                            <tr>
+                                                <td
+                                                    colSpan={5}
+                                                    className="px-4 py-8 text-center text-muted-foreground"
+                                                >
+                                                    No hay traslados registrados
+                                                    todavía.
+                                                </td>
+                                            </tr>
+                                        ) : (
+                                            recentTransfers.map((tr) => (
+                                                <tr key={tr.id}>
+                                                    <td className="px-4 py-3 font-mono font-semibold">
+                                                        #{tr.transfer_number}
+                                                    </td>
+                                                    <td className="px-4 py-3 text-xs">
+                                                        <span className="font-medium">
+                                                            {
+                                                                tr.source_branch_label
+                                                            }
+                                                        </span>{' '}
+                                                        →{' '}
+                                                        <span className="font-medium">
+                                                            {
+                                                                tr.destination_branch_label
+                                                            }
+                                                        </span>{' '}
+                                                        ({tr.items_count}{' '}
+                                                        ítem(s))
+                                                    </td>
+                                                    <td className="px-4 py-3 text-xs">
+                                                        {tr.created_by_name}
+                                                    </td>
+                                                    <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
+                                                        {tr.transferred_at}
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right">
+                                                        <Button
+                                                            size="sm"
+                                                            variant="outline"
+                                                            asChild
+                                                        >
+                                                            <a
+                                                                href={
+                                                                    tr.receipt_url
+                                                                }
+                                                                target="_blank"
+                                                                rel="noreferrer"
+                                                            >
+                                                                <Printer className="size-3.5" />
+                                                                Ver boleta
+                                                            </a>
+                                                        </Button>
+                                                    </td>
+                                                </tr>
+                                            ))
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
                         </CardContent>
                     </Card>
                 </TabsContent>
@@ -1189,6 +1556,351 @@ export default function InventoryIndex({
                                 {closeForm.processing
                                     ? 'Cerrando...'
                                     : 'Confirmar cierre'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+            {/* Admin-only 3-Price Tier Dialog */}
+            <Dialog
+                open={pricingStock !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setPricingStock(null);
+                    }
+                }}
+            >
+                <DialogContent>
+                    <form onSubmit={handlePriceSubmit} className="space-y-4">
+                        <DialogHeader>
+                            <DialogTitle>
+                                Editar 3 tarifas — {pricingStock?.product_name}
+                            </DialogTitle>
+                            <DialogDescription>
+                                Tarifas fijas en totales finales directos (sin
+                                IGV). Solo el Administrador puede modificarlas.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="grid gap-3 sm:grid-cols-3">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tier_normal">
+                                    Precio Normal ({company.currency_symbol})
+                                </Label>
+                                <Input
+                                    id="tier_normal"
+                                    type="text"
+                                    inputMode="decimal"
+                                    required
+                                    value={priceForm.data.base_sale_price}
+                                    onChange={(e) =>
+                                        priceForm.setData(
+                                            'base_sale_price',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                                <InputError
+                                    message={priceForm.errors.base_sale_price}
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tier_pref">
+                                    Precio Preferencial (
+                                    {company.currency_symbol})
+                                </Label>
+                                <Input
+                                    id="tier_pref"
+                                    type="text"
+                                    inputMode="decimal"
+                                    required
+                                    value={
+                                        priceForm.data.preferential_sale_price
+                                    }
+                                    onChange={(e) =>
+                                        priceForm.setData(
+                                            'preferential_sale_price',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                                <InputError
+                                    message={
+                                        priceForm.errors.preferential_sale_price
+                                    }
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tier_vip">
+                                    Precio VIP ({company.currency_symbol})
+                                </Label>
+                                <Input
+                                    id="tier_vip"
+                                    type="text"
+                                    inputMode="decimal"
+                                    required
+                                    value={priceForm.data.vip_sale_price}
+                                    onChange={(e) =>
+                                        priceForm.setData(
+                                            'vip_sale_price',
+                                            e.target.value,
+                                        )
+                                    }
+                                />
+                                <InputError
+                                    message={priceForm.errors.vip_sale_price}
+                                />
+                            </div>
+                        </div>
+
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">
+                                    Cancelar
+                                </Button>
+                            </DialogClose>
+                            <Button
+                                type="submit"
+                                disabled={priceForm.processing}
+                            >
+                                {priceForm.processing
+                                    ? 'Guardando...'
+                                    : 'Guardar precios'}
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* Inter-Branch Stock Transfer Dialog */}
+            <Dialog open={transferOpen} onOpenChange={setTransferOpen}>
+                <DialogContent className="max-w-xl">
+                    <form onSubmit={handleTransferSubmit} className="space-y-4">
+                        <DialogHeader>
+                            <DialogTitle>
+                                Traslado de stock entre sedes
+                            </DialogTitle>
+                            <DialogDescription>
+                                Descuenta stock de la sede origen, ingresa en la
+                                sede destino y genera automáticamente una Boleta
+                                de Traslado auditable.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tr_source">Sede origen</Label>
+                                <Select
+                                    value={transferForm.data.source_branch_id}
+                                    onValueChange={(val) =>
+                                        transferForm.setData(
+                                            'source_branch_id',
+                                            val,
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger id="tr_source">
+                                        <SelectValue placeholder="Seleccionar origen" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {branches.map((b) => (
+                                            <SelectItem
+                                                key={b.id}
+                                                value={String(b.id)}
+                                            >
+                                                {b.code} — {b.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <InputError
+                                    message={
+                                        transferForm.errors.source_branch_id
+                                    }
+                                />
+                            </div>
+
+                            <div className="space-y-1.5">
+                                <Label htmlFor="tr_dest">Sede destino</Label>
+                                <Select
+                                    value={
+                                        transferForm.data.destination_branch_id
+                                    }
+                                    onValueChange={(val) =>
+                                        transferForm.setData(
+                                            'destination_branch_id',
+                                            val,
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger id="tr_dest">
+                                        <SelectValue placeholder="Seleccionar destino" />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {branches.map((b) => (
+                                            <SelectItem
+                                                key={b.id}
+                                                value={String(b.id)}
+                                            >
+                                                {b.code} — {b.name}
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                                <InputError
+                                    message={
+                                        transferForm.errors
+                                            .destination_branch_id
+                                    }
+                                />
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                                <Label>Productos a trasladar</Label>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() =>
+                                        transferForm.setData('items', [
+                                            ...transferForm.data.items,
+                                            {
+                                                product_id: products[0]
+                                                    ? String(products[0].id)
+                                                    : '',
+                                                quantity: '1',
+                                            },
+                                        ])
+                                    }
+                                >
+                                    <Plus className="size-3.5" />
+                                    Agregar producto
+                                </Button>
+                            </div>
+                            <div className="space-y-2">
+                                {transferForm.data.items.map((line, idx) => (
+                                    <div
+                                        key={idx}
+                                        className="grid grid-cols-12 items-center gap-2"
+                                    >
+                                        <div className="col-span-8">
+                                            <Select
+                                                value={line.product_id}
+                                                onValueChange={(val) => {
+                                                    const next = [
+                                                        ...transferForm.data
+                                                            .items,
+                                                    ];
+                                                    next[idx] = {
+                                                        ...next[idx],
+                                                        product_id: val,
+                                                    };
+                                                    transferForm.setData(
+                                                        'items',
+                                                        next,
+                                                    );
+                                                }}
+                                            >
+                                                <SelectTrigger className="h-9 text-xs">
+                                                    <SelectValue placeholder="Producto..." />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {products.map((p) => (
+                                                        <SelectItem
+                                                            key={p.id}
+                                                            value={String(p.id)}
+                                                        >
+                                                            {p.sku} — {p.name}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        <div className="col-span-3">
+                                            <Input
+                                                type="number"
+                                                step="0.01"
+                                                min="0.01"
+                                                className="h-9 font-mono text-xs"
+                                                value={line.quantity}
+                                                onChange={(e) => {
+                                                    const next = [
+                                                        ...transferForm.data
+                                                            .items,
+                                                    ];
+                                                    next[idx] = {
+                                                        ...next[idx],
+                                                        quantity:
+                                                            e.target.value,
+                                                    };
+                                                    transferForm.setData(
+                                                        'items',
+                                                        next,
+                                                    );
+                                                }}
+                                            />
+                                        </div>
+                                        <div className="col-span-1 text-right">
+                                            {transferForm.data.items.length >
+                                                1 && (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="size-8"
+                                                    onClick={() =>
+                                                        transferForm.setData(
+                                                            'items',
+                                                            transferForm.data.items.filter(
+                                                                (_, i) =>
+                                                                    i !== idx,
+                                                            ),
+                                                        )
+                                                    }
+                                                >
+                                                    <Trash2 className="size-3.5 text-destructive" />
+                                                </Button>
+                                            )}
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                            <InputError message={transferForm.errors.items} />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <Label htmlFor="tr_notes">
+                                Observaciones (opcional)
+                            </Label>
+                            <Textarea
+                                id="tr_notes"
+                                rows={2}
+                                value={transferForm.data.notes}
+                                onChange={(e) =>
+                                    transferForm.setData(
+                                        'notes',
+                                        e.target.value,
+                                    )
+                                }
+                                placeholder="Motivo o referencia del traslado..."
+                            />
+                        </div>
+
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">
+                                    Cancelar
+                                </Button>
+                            </DialogClose>
+                            <Button
+                                type="submit"
+                                disabled={transferForm.processing}
+                            >
+                                {transferForm.processing
+                                    ? 'Trasladando...'
+                                    : 'Confirmar traslado'}
                             </Button>
                         </DialogFooter>
                     </form>

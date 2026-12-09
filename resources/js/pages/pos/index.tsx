@@ -377,8 +377,8 @@ export default function PosIndex({
 
     return (
         <AppLayout
-            title="Punto de Venta (POS)"
-            subtitle="Venta rápida de repuestos con escáner USB, control atómico de stock disponible y cobro inmediato"
+            title="Venta"
+            subtitle="Registro rápido de ventas con control atómico de stock disponible y totales finales directos"
         >
             {canSubmit && canRecordImmediatePayment && !openCashRegister && (
                 <Alert variant="warning">
@@ -1186,35 +1186,8 @@ export default function PosIndex({
                                         }
                                     </span>
                                 </div>
-                                {taxContext.discriminates_igv && (
-                                    <>
-                                        <div className="flex justify-between">
-                                            <span className="text-muted-foreground">
-                                                Op. Gravada (vista previa)
-                                            </span>
-                                            <span className="font-mono">
-                                                {formatMoney(
-                                                    cartSummary.base,
-                                                    currency,
-                                                )}
-                                            </span>
-                                        </div>
-                                        <div className="flex justify-between">
-                                            <span className="text-muted-foreground">
-                                                IGV (
-                                                {taxContext.default_igv_rate}%)
-                                            </span>
-                                            <span className="font-mono">
-                                                {formatMoney(
-                                                    cartSummary.tax,
-                                                    currency,
-                                                )}
-                                            </span>
-                                        </div>
-                                    </>
-                                )}
-                                <div className="flex justify-between border-t pt-1.5 text-base font-bold">
-                                    <span>Total estimado</span>
+                                <div className="flex justify-between pt-1 text-base font-bold">
+                                    <span>Total final</span>
                                     <span className="font-mono text-primary">
                                         {formatMoney(
                                             cartSummary.total,

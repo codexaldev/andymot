@@ -23,6 +23,7 @@ use App\Http\Controllers\Fiscal\FiscalOverviewController;
 use App\Http\Controllers\Imports\CsvImportController;
 use App\Http\Controllers\Inventory\InventoryController;
 use App\Http\Controllers\Inventory\KardexController;
+use App\Http\Controllers\Inventory\StockTransferController;
 use App\Http\Controllers\Pos\PosController;
 use App\Http\Controllers\Purchases\PurchaseController;
 use App\Http\Controllers\Settings\ActiveSessionController;
@@ -340,6 +341,9 @@ Route::middleware(['auth', 'active', 'activity.timeout'])->group(function (): vo
             Route::put('/products/{product}', [ProductController::class, 'update'])
                 ->middleware(['permission:products.manage'])
                 ->name('products.update');
+            Route::patch('/products/{product}/prices', [ProductController::class, 'updatePrices'])
+                ->middleware(['role:general_admin'])
+                ->name('products.prices.update');
             Route::put('/products/{product}/branch-price', [ProductController::class, 'upsertBranchPrice'])
                 ->middleware(['permission:branch_prices.manage'])
                 ->name('products.branch-price.upsert');
@@ -390,10 +394,16 @@ Route::middleware(['auth', 'active', 'activity.timeout'])->group(function (): vo
         Route::get('/inventory/kardex', [KardexController::class, 'index'])
             ->middleware(['permission:inventory.view'])
             ->name('inventory.kardex');
+        Route::get('/inventory/transfers/{stockTransfer}/receipt', [StockTransferController::class, 'receipt'])
+            ->middleware(['permission:inventory.view'])
+            ->name('inventory.transfers.receipt');
         Route::middleware(['branch.operational'])->group(function (): void {
             Route::post('/inventory/adjust', [InventoryController::class, 'adjust'])
                 ->middleware(['permission:inventory.adjust'])
                 ->name('inventory.adjust');
+            Route::post('/inventory/transfers', [StockTransferController::class, 'store'])
+                ->middleware(['permission:inventory.adjust'])
+                ->name('inventory.transfers.store');
             Route::put('/inventory/stocks/{branchStock}', [InventoryController::class, 'updateStockSettings'])
                 ->middleware(['permission:inventory.adjust'])
                 ->name('inventory.stocks.update');

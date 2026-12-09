@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Catalog;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Catalog\StoreProductRequest;
+use App\Http\Requests\Catalog\UpdateProductPricesRequest;
 use App\Http\Requests\Catalog\UpdateProductRequest;
 use App\Http\Requests\Catalog\UpsertBranchProductPriceRequest;
 use App\Models\Product;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Services\ProductCategoryService;
 use App\Services\ProductService;
 use App\Support\Branch\BranchContext;
+use App\Support\Math\DecimalCalculator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -26,6 +28,7 @@ final class ProductController extends Controller
         private readonly ProductService $productService,
         private readonly ProductCategoryService $categoryService,
         private readonly BranchContext $branchContext,
+        private readonly DecimalCalculator $calculator,
     ) {}
 
     public function index(Request $request): Response
@@ -64,6 +67,7 @@ final class ProductController extends Controller
             'products' => $paginator,
             'categories' => $categories,
             'canManage' => $actor->can('create', Product::class) && $this->branchContext->isResolved(),
+            'canManagePrices' => $actor->can('managePrices', Product::class),
             'canManageBranchPrices' => $actor->can('manageBranchPrice', Product::class) && $this->branchContext->isResolved(),
             'canViewCosts' => $canViewCosts,
             'filters' => [
@@ -102,7 +106,15 @@ final class ProductController extends Controller
 
     public function store(StoreProductRequest $request): RedirectResponse
     {
-        $this->productService->create($request->validated());
+        /** @var User $actor */
+        $actor = $request->user();
+        $validated = $request->validated();
+
+        if (! $actor->isGeneralAdmin() && (isset($validated['preferential_sale_price']) || isset($validated['vip_sale_price']))) {
+            abort(403, 'Únicamente el Administrador puede configurar los precios del producto.');
+        }
+
+        $this->productService->create($validated);
 
         return redirect()
             ->route('products.index')
@@ -111,11 +123,38 @@ final class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, Product $product): RedirectResponse
     {
-        $this->productService->update($product, $request->validated());
+        /** @var User $actor */
+        $actor = $request->user();
+        $validated = $request->validated();
+
+        if (! $actor->isGeneralAdmin()) {
+            $baseChanged = isset($validated['base_sale_price'])
+                && $this->calculator->compare((string) $validated['base_sale_price'], $product->base_sale_price) !== 0;
+            $prefChanged = isset($validated['preferential_sale_price'])
+                && $this->calculator->compare((string) $validated['preferential_sale_price'], $product->preferential_sale_price) !== 0;
+            $vipChanged = isset($validated['vip_sale_price'])
+                && $this->calculator->compare((string) $validated['vip_sale_price'], $product->vip_sale_price) !== 0;
+
+            if ($baseChanged || $prefChanged || $vipChanged) {
+                abort(403, 'Únicamente el Administrador puede modificar los precios de los productos.');
+            }
+        }
+
+        $this->productService->update($product, $validated);
 
         return redirect()
             ->route('products.index')
             ->with('success', 'Datos del repuesto actualizados.');
+    }
+
+    public function updatePrices(UpdateProductPricesRequest $request, Product $product): RedirectResponse
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        $this->productService->updatePrices($actor, $product, $request->validated());
+
+        return back()->with('success', "Precios actualizados para {$product->name}.");
     }
 
     public function upsertBranchPrice(UpsertBranchProductPriceRequest $request, Product $product): RedirectResponse

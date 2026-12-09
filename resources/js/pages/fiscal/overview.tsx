@@ -9,7 +9,6 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { AppLayout } from '@/layouts/app-layout';
-import { roundTotal } from '@/lib/decimal';
 import {
     ACTIVE_STATUS_LABELS,
     TAX_REGIME_DESCRIPTIONS,
@@ -54,7 +53,6 @@ export default function FiscalOverview({
     isGlobalFiscalScope,
     companyFiscal,
     branches,
-    taxRates,
 }: FiscalOverviewProps) {
     const isNrus = companyFiscal.tax_regime === 'NRUS';
 
@@ -84,8 +82,8 @@ export default function FiscalOverview({
                     <AlertTriangle />
                     <AlertTitle>Régimen NRUS</AlertTitle>
                     <AlertDescription>
-                        El Nuevo RUS bloquea la emisión de Facturas y oculta el
-                        IGV estimado referencial.
+                        El Nuevo RUS permite emitir boletas y notas de venta con
+                        totales finales directos.
                     </AlertDescription>
                 </Alert>
             )}
@@ -117,7 +115,7 @@ export default function FiscalOverview({
                     </div>
                     <div>
                         <p className="text-xs text-muted-foreground">
-                            Facturas / IGV discriminado
+                            Facturas
                         </p>
                         <p className="font-medium">
                             {companyFiscal.allows_facturas
@@ -197,39 +195,6 @@ export default function FiscalOverview({
                     </div>
                 </CardContent>
             </Card>
-
-            {!isNrus && (
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Tasas tributarias configuradas</CardTitle>
-                        <CardDescription>
-                            IGV estimado (referencial — no sustituye declaración
-                            SUNAT).
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="flex flex-wrap gap-3">
-                            {taxRates.map((rate) => (
-                                <div
-                                    key={rate.id}
-                                    className="rounded-lg border bg-muted/30 px-4 py-2.5 text-sm"
-                                >
-                                    <p className="font-semibold">
-                                        {rate.name}{' '}
-                                        <span className="font-mono text-xs text-muted-foreground">
-                                            ({rate.code})
-                                        </span>
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        Tasa: {roundTotal(rate.rate)}% · SUNAT:{' '}
-                                        {rate.sunat_code}
-                                    </p>
-                                </div>
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card>
-            )}
         </AppLayout>
     );
 }

@@ -34,6 +34,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property bool $is_fractional
  * @property TaxAffectation $tax_affectation
  * @property string $base_sale_price
+ * @property string $preferential_sale_price
+ * @property string $vip_sale_price
  * @property string $cost_price
  * @property string $minimum_stock
  * @property bool $is_active
@@ -55,6 +57,8 @@ use Spatie\Activitylog\Traits\LogsActivity;
     'is_fractional',
     'tax_affectation',
     'base_sale_price',
+    'preferential_sale_price',
+    'vip_sale_price',
     'cost_price',
     'minimum_stock',
     'is_active',
@@ -76,6 +80,8 @@ class Product extends Model
             'is_fractional' => 'boolean',
             'tax_affectation' => TaxAffectation::class,
             'base_sale_price' => 'decimal:4',
+            'preferential_sale_price' => 'decimal:4',
+            'vip_sale_price' => 'decimal:4',
             'cost_price' => 'decimal:4',
             'minimum_stock' => 'decimal:4',
             'is_active' => 'boolean',
@@ -97,6 +103,8 @@ class Product extends Model
                 'is_fractional',
                 'tax_affectation',
                 'base_sale_price',
+                'preferential_sale_price',
+                'vip_sale_price',
                 'cost_price',
                 'minimum_stock',
                 'is_active',

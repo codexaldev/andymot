@@ -127,7 +127,7 @@ export const NAVIGATION_GROUPS: readonly NavigationGroup[] = [
         modules: [
             {
                 id: 'pos',
-                title: 'Punto de Venta (POS)',
+                title: 'Venta',
                 href: '/pos',
                 icon: Store,
                 permission: 'use_pos',

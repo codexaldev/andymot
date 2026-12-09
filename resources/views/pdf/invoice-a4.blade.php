@@ -302,28 +302,6 @@
                             <td class="right mono">{{ $currencySymbol }} {{ $invoice->discount_total }}</td>
                         </tr>
                     @endif
-                    @if ($discriminatesIgv)
-                        <tr>
-                            <td>Op. Gravada:</td>
-                            <td class="right mono">{{ $currencySymbol }} {{ $invoice->taxable_amount }}</td>
-                        </tr>
-                        @if ($invoice->exempt_amount !== '0.00')
-                            <tr>
-                                <td>Op. Exonerada:</td>
-                                <td class="right mono">{{ $currencySymbol }} {{ $invoice->exempt_amount }}</td>
-                            </tr>
-                        @endif
-                        @if ($invoice->unaffected_amount !== '0.00')
-                            <tr>
-                                <td>Op. Inafecta:</td>
-                                <td class="right mono">{{ $currencySymbol }} {{ $invoice->unaffected_amount }}</td>
-                            </tr>
-                        @endif
-                        <tr>
-                            <td>IGV ({{ rtrim(rtrim($invoice->tax_rate_percent, '0'), '.') }}%):</td>
-                            <td class="right mono">{{ $currencySymbol }} {{ $invoice->tax_amount }}</td>
-                        </tr>
-                    @endif
                     <tr class="grand-total">
                         <td>TOTAL A PAGAR:</td>
                         <td class="right mono">{{ $currencySymbol }} {{ $invoice->total }}</td>
