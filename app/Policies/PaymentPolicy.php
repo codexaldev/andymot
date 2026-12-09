@@ -21,14 +21,14 @@ final class PaymentPolicy
             return false;
         }
 
-        return $this->canAccessBranch($user, $payment->branch_id, allowGlobal: true);
+        return $this->canAccessBranch($user, $payment->branch_id);
     }
 
     public function create(User $user): bool
     {
         return $user->is_active
             && $user->can('payments.create')
-            && app(BranchContext::class)->isBranchScoped();
+            && app(BranchContext::class)->isResolved();
     }
 
     public function allocate(User $user, Payment $payment): bool
@@ -37,7 +37,7 @@ final class PaymentPolicy
             return false;
         }
 
-        return $this->canAccessBranch($user, $payment->branch_id, allowGlobal: false);
+        return $this->canAccessBranch($user, $payment->branch_id);
     }
 
     public function void(User $user, Payment $payment): bool
@@ -46,10 +46,10 @@ final class PaymentPolicy
             return false;
         }
 
-        return $this->canAccessBranch($user, $payment->branch_id, allowGlobal: false);
+        return $this->canAccessBranch($user, $payment->branch_id);
     }
 
-    private function canAccessBranch(User $user, int $branchId, bool $allowGlobal): bool
+    private function canAccessBranch(User $user, int $branchId): bool
     {
         if ($user->branch_id !== null) {
             return $branchId === $user->branch_id;
@@ -57,7 +57,7 @@ final class PaymentPolicy
 
         $context = app(BranchContext::class);
 
-        if ($allowGlobal && $context->isGlobal()) {
+        if ($context->isGlobal()) {
             return true;
         }
 

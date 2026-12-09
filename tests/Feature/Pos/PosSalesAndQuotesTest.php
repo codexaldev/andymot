@@ -296,9 +296,9 @@ test('POS enforces role discount cap with durable audit log, supports COT01 quot
         ->assertOk()
         ->assertHeader('content-type', 'application/pdf');
 
-    // Global Operational mode cannot submit POS sales (403)
+    // Todo ("all") mode allows submitting POS documents using default/selected branch
     $this->actingAs($admin)
-        ->withSession([ResolveBranchContext::SESSION_MODE_KEY => 'global_operational', ResolveBranchContext::SESSION_BRANCH_ID_KEY => null])
+        ->withSession([ResolveBranchContext::SESSION_MODE_KEY => 'all', ResolveBranchContext::SESSION_BRANCH_ID_KEY => null])
         ->post('/pos/sales', [
             'document_type' => DocumentSeriesType::Quote->value,
             'client_id' => $client->id,
@@ -307,5 +307,5 @@ test('POS enforces role discount cap with durable audit log, supports COT01 quot
                 ['product_id' => $oil->id, 'quantity' => '1', 'discount_percent' => '0'],
             ],
         ])
-        ->assertForbidden();
+        ->assertRedirect('/pos');
 });

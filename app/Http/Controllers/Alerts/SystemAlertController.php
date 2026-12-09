@@ -46,7 +46,9 @@ final class SystemAlertController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user();
-        $branchId = $this->branchContext->requireBranchId();
+        $branchId = $this->branchContext->isGlobal()
+            ? $systemAlert->branch_id
+            : $this->branchContext->requireBranchId();
 
         $this->alertService->acknowledge($actor, $systemAlert, $branchId);
 

@@ -65,7 +65,7 @@ final class EmployeeController extends Controller
                 'is_active' => $item->is_active,
             ])->values()->all(),
             'availableUsers' => $availableUsers,
-            'canManage' => $actor->can('create', Employee::class) && $this->branchContext->isBranchScoped(),
+            'canManage' => $actor->can('create', Employee::class) && $this->branchContext->isResolved(),
             'canViewCompensation' => $canViewCompensation,
             'filters' => [
                 'specialty' => is_string($filters['specialty']) ? $filters['specialty'] : '',

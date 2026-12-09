@@ -63,8 +63,8 @@ final class ProductController extends Controller
         return Inertia::render('catalog/products', [
             'products' => $paginator,
             'categories' => $categories,
-            'canManage' => $actor->can('create', Product::class) && $this->branchContext->isBranchScoped(),
-            'canManageBranchPrices' => $actor->can('manageBranchPrice', Product::class) && $this->branchContext->isBranchScoped(),
+            'canManage' => $actor->can('create', Product::class) && $this->branchContext->isResolved(),
+            'canManageBranchPrices' => $actor->can('manageBranchPrice', Product::class) && $this->branchContext->isResolved(),
             'canViewCosts' => $canViewCosts,
             'filters' => [
                 'category_id' => is_string($filters['category_id']) ? $filters['category_id'] : '',

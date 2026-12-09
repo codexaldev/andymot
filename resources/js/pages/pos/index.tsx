@@ -1,4 +1,4 @@
-import { Link, router } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import {
     AlertTriangle,
     Barcode,
@@ -57,6 +57,7 @@ import type {
     PaymentTermOption,
     PosProductOption,
     QuickClientOption,
+    SharedPageProps,
     TaxRegimeCode,
     YapeAccountOption,
 } from '@/types';
@@ -69,6 +70,7 @@ type PosPageProps = {
     paymentTerms: PaymentTermOption[];
     openCashRegister: OpenCashRegisterBadge | null;
     canSubmit: boolean;
+    canRecordImmediatePayment: boolean;
     maxDiscountPercent: string;
     taxContext: {
         tax_regime: TaxRegimeCode;
@@ -109,10 +111,20 @@ export default function PosIndex({
     paymentTerms,
     openCashRegister,
     canSubmit,
+    canRecordImmediatePayment,
     maxDiscountPercent,
     taxContext,
     lastIssued,
 }: PosPageProps) {
+    const { branchContext } = usePage<SharedPageProps>().props;
+    const isAllBranchesMode = branchContext?.is_global ?? false;
+    const [selectedBranchId, setSelectedBranchId] = useState<string>(
+        branchContext?.default_branch_id
+            ? String(branchContext.default_branch_id)
+            : branchContext?.available_branches[0]
+              ? String(branchContext.available_branches[0].id)
+              : '',
+    );
     const currency = taxContext.currency_symbol;
     const scanInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -135,8 +147,8 @@ export default function PosIndex({
     const [paymentTermId, setPaymentTermId] = useState<string>('');
     const [dueDate, setDueDate] = useState<string>('');
 
-    // Immediate payment fields (for cash POS sales)
-    const [collectNow, setCollectNow] = useState(true);
+    // Immediate payment fields (only for roles authorized to record payments; Vendedor always emits pending)
+    const [collectNow, setCollectNow] = useState(canRecordImmediatePayment);
     const [paymentMethod, setPaymentMethod] =
         useState<PaymentMethodCode>('cash');
     const [bankId, setBankId] = useState<string>(
@@ -209,7 +221,14 @@ export default function PosIndex({
 
         try {
             const response = await fetch(
-                posLookup.url({ query: { q: scanTerm.trim() } }),
+                posLookup.url({
+                    query: {
+                        q: scanTerm.trim(),
+                        ...(isAllBranchesMode && selectedBranchId !== ''
+                            ? { branch_id: Number(selectedBranchId) }
+                            : {}),
+                    },
+                }),
                 {
                     headers: { Accept: 'application/json' },
                 },
@@ -273,6 +292,7 @@ export default function PosIndex({
         setSubmitting(true);
 
         const shouldPayNow =
+            canRecordImmediatePayment &&
             documentType !== 'quote' &&
             paymentCondition === 'cash' &&
             collectNow &&
@@ -286,6 +306,9 @@ export default function PosIndex({
         router.post(
             posSalesStore.url(),
             {
+                ...(isAllBranchesMode && selectedBranchId !== ''
+                    ? { branch_id: Number(selectedBranchId) }
+                    : {}),
                 document_type: documentType,
                 client_id: isGenericBoleta ? null : Number(clientId),
                 generic_consumer: isGenericBoleta,
@@ -357,7 +380,7 @@ export default function PosIndex({
             title="Punto de Venta (POS)"
             subtitle="Venta rápida de repuestos con escáner USB, control atómico de stock disponible y cobro inmediato"
         >
-            {canSubmit && !openCashRegister && (
+            {canSubmit && canRecordImmediatePayment && !openCashRegister && (
                 <Alert variant="warning">
                     <AlertTriangle />
                     <AlertDescription className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -831,9 +854,64 @@ export default function PosIndex({
                                 )}
                             </div>
 
+                            {/* Branch selector when operating in "Todo" mode */}
+                            {isAllBranchesMode &&
+                                branchContext &&
+                                branchContext.available_branches.length > 0 && (
+                                    <div className="space-y-1 rounded-lg border bg-muted/20 p-2.5">
+                                        <Label
+                                            htmlFor="pos_branch_id"
+                                            className="text-xs"
+                                        >
+                                            Sucursal de emisión
+                                        </Label>
+                                        <Select
+                                            value={selectedBranchId}
+                                            onValueChange={(nextBranch) => {
+                                                setSelectedBranchId(nextBranch);
+                                                setCart([]);
+                                            }}
+                                        >
+                                            <SelectTrigger
+                                                id="pos_branch_id"
+                                                className="h-8 text-xs"
+                                            >
+                                                <SelectValue placeholder="Seleccionar sucursal..." />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {branchContext.available_branches.map(
+                                                    (branch) => (
+                                                        <SelectItem
+                                                            key={branch.id}
+                                                            value={String(
+                                                                branch.id,
+                                                            )}
+                                                        >
+                                                            {branch.code} —{' '}
+                                                            {branch.name}
+                                                            {branch.is_main
+                                                                ? ' (Principal)'
+                                                                : ''}
+                                                        </SelectItem>
+                                                    ),
+                                                )}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                )}
+
                             {/* Payment condition & immediate payment */}
                             {documentType !== 'quote' && (
                                 <div className="space-y-2.5 rounded-lg border bg-muted/20 p-3">
+                                    {!canRecordImmediatePayment && (
+                                        <p className="rounded-md border border-blue-200 bg-blue-50 px-2.5 py-2 text-xs text-blue-900">
+                                            La boleta o recibo de venta se
+                                            emitirá como{' '}
+                                            <strong>pendiente de cobro</strong>{' '}
+                                            para que sea cobrado por{' '}
+                                            <strong>Caja</strong>.
+                                        </p>
+                                    )}
                                     <div className="grid grid-cols-2 gap-2">
                                         <div className="space-y-1">
                                             <Label
@@ -906,7 +984,7 @@ export default function PosIndex({
                                                     </SelectContent>
                                                 </Select>
                                             </div>
-                                        ) : (
+                                        ) : canRecordImmediatePayment ? (
                                             <div className="space-y-1">
                                                 <Label
                                                     htmlFor="pos_pay_method"
@@ -946,7 +1024,7 @@ export default function PosIndex({
                                                     </SelectContent>
                                                 </Select>
                                             </div>
-                                        )}
+                                        ) : null}
                                     </div>
 
                                     {paymentCondition === 'credit' && (
@@ -969,106 +1047,122 @@ export default function PosIndex({
                                         </div>
                                     )}
 
-                                    {paymentCondition === 'cash' && (
-                                        <>
-                                            <label className="flex items-center gap-2 text-xs">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={collectNow}
-                                                    onChange={(e) =>
-                                                        setCollectNow(
-                                                            e.target.checked,
-                                                        )
-                                                    }
-                                                />
-                                                Registrar cobro completo al
-                                                emitir
-                                            </label>
-
-                                            {collectNow &&
-                                                paymentMethod ===
-                                                    'bank_transfer' && (
-                                                    <Select
-                                                        value={bankId}
-                                                        onValueChange={
-                                                            setBankId
-                                                        }
-                                                    >
-                                                        <SelectTrigger className="h-8 text-xs">
-                                                            <SelectValue placeholder="Seleccionar banco..." />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {banks.map((b) => (
-                                                                <SelectItem
-                                                                    key={b.id}
-                                                                    value={String(
-                                                                        b.id,
-                                                                    )}
-                                                                >
-                                                                    {
-                                                                        b.short_name
-                                                                    }{' '}
-                                                                    ({b.code})
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                )}
-
-                                            {collectNow &&
-                                                (paymentMethod === 'yape' ||
-                                                    paymentMethod ===
-                                                        'plin') && (
-                                                    <Select
-                                                        value={yapeAccountId}
-                                                        onValueChange={
-                                                            setYapeAccountId
-                                                        }
-                                                    >
-                                                        <SelectTrigger className="h-8 text-xs">
-                                                            <SelectValue placeholder="Cuenta Yape/Plin..." />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {yapeAccounts.map(
-                                                                (a) => (
-                                                                    <SelectItem
-                                                                        key={
-                                                                            a.id
-                                                                        }
-                                                                        value={String(
-                                                                            a.id,
-                                                                        )}
-                                                                    >
-                                                                        {
-                                                                            a.alias
-                                                                        }{' '}
-                                                                        (
-                                                                        {
-                                                                            a.phone_number
-                                                                        }
-                                                                        )
-                                                                    </SelectItem>
-                                                                ),
-                                                            )}
-                                                        </SelectContent>
-                                                    </Select>
-                                                )}
-
-                                            {collectNow &&
-                                                paymentMethod !== 'cash' && (
-                                                    <Input
-                                                        className="h-8 text-xs"
-                                                        value={referenceNumber}
+                                    {paymentCondition === 'cash' &&
+                                        canRecordImmediatePayment && (
+                                            <>
+                                                <label className="flex items-center gap-2 text-xs">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={collectNow}
                                                         onChange={(e) =>
-                                                            setReferenceNumber(
-                                                                e.target.value,
+                                                            setCollectNow(
+                                                                e.target
+                                                                    .checked,
                                                             )
                                                         }
-                                                        placeholder="N° operación / voucher..."
                                                     />
-                                                )}
-                                        </>
-                                    )}
+                                                    Registrar cobro completo al
+                                                    emitir
+                                                </label>
+
+                                                {collectNow &&
+                                                    paymentMethod ===
+                                                        'bank_transfer' && (
+                                                        <Select
+                                                            value={bankId}
+                                                            onValueChange={
+                                                                setBankId
+                                                            }
+                                                        >
+                                                            <SelectTrigger className="h-8 text-xs">
+                                                                <SelectValue placeholder="Seleccionar banco..." />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {banks.map(
+                                                                    (b) => (
+                                                                        <SelectItem
+                                                                            key={
+                                                                                b.id
+                                                                            }
+                                                                            value={String(
+                                                                                b.id,
+                                                                            )}
+                                                                        >
+                                                                            {
+                                                                                b.short_name
+                                                                            }{' '}
+                                                                            (
+                                                                            {
+                                                                                b.code
+                                                                            }
+                                                                            )
+                                                                        </SelectItem>
+                                                                    ),
+                                                                )}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    )}
+
+                                                {collectNow &&
+                                                    (paymentMethod === 'yape' ||
+                                                        paymentMethod ===
+                                                            'plin') && (
+                                                        <Select
+                                                            value={
+                                                                yapeAccountId
+                                                            }
+                                                            onValueChange={
+                                                                setYapeAccountId
+                                                            }
+                                                        >
+                                                            <SelectTrigger className="h-8 text-xs">
+                                                                <SelectValue placeholder="Cuenta Yape/Plin..." />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {yapeAccounts.map(
+                                                                    (a) => (
+                                                                        <SelectItem
+                                                                            key={
+                                                                                a.id
+                                                                            }
+                                                                            value={String(
+                                                                                a.id,
+                                                                            )}
+                                                                        >
+                                                                            {
+                                                                                a.alias
+                                                                            }{' '}
+                                                                            (
+                                                                            {
+                                                                                a.phone_number
+                                                                            }
+                                                                            )
+                                                                        </SelectItem>
+                                                                    ),
+                                                                )}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    )}
+
+                                                {collectNow &&
+                                                    paymentMethod !==
+                                                        'cash' && (
+                                                        <Input
+                                                            className="h-8 text-xs"
+                                                            value={
+                                                                referenceNumber
+                                                            }
+                                                            onChange={(e) =>
+                                                                setReferenceNumber(
+                                                                    e.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            placeholder="N° operación / voucher..."
+                                                        />
+                                                    )}
+                                            </>
+                                        )}
                                 </div>
                             )}
 

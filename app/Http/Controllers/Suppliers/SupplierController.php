@@ -51,7 +51,7 @@ final class SupplierController extends Controller
 
         return Inertia::render('suppliers/index', [
             'suppliers' => $paginator,
-            'canManage' => $actor->can('create', Supplier::class) && $this->branchContext->isBranchScoped(),
+            'canManage' => $actor->can('create', Supplier::class) && $this->branchContext->isResolved(),
             'filters' => [
                 'search' => is_string($filters['search']) ? $filters['search'] : '',
             ],

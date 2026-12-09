@@ -1,8 +1,11 @@
 export type UserRoleCode =
     | 'general_admin'
+    | 'seller'
+    | 'mechanic'
+    | 'cashier'
+    | 'accountant'
     | 'branch_manager'
-    | 'operator'
-    | 'accountant';
+    | 'operator';
 
 export type User = {
     id: number;

@@ -65,13 +65,14 @@ test('BelongsToBranch isolates reads, auto-assigns branch_id, blocks cross-branc
             });
         })->toThrow(BranchContextException::class);
 
-        // Global Operational view reads across all branches but rejects writes
+        // Todo ("all") mode reads across all branches and assigns default main branch on creation when omitted
         $visibleGlobal = $context->runGlobalOperational(static fn (): int => $modelClass::query()->count());
         expect($visibleGlobal)->toBe(2);
 
-        expect(static fn () => $context->runGlobalOperational(
+        $createdInTodo = $context->runGlobalOperational(
             static fn (): Model => $modelClass::query()->create(['title' => 'Global Write']),
-        ))->toThrow(BranchContextException::class);
+        );
+        expect($createdInTodo->getAttribute('branch_id'))->toBe($branchA->id);
 
         // BranchCache strictly prefixes keys with `branch:{id}:`
         $branchCache = app(BranchCache::class);
@@ -97,25 +98,24 @@ test('operational writes return 403 in Global View while Global Administration s
             return response()->json(['branch_id' => $ctx->branchId(), 'mode' => $ctx->mode()->value]);
         });
 
-    // Switch general_admin to Global Operational View
+    // Switch general_admin to Todo ("all") mode
     $this->actingAs($admin)
         ->put(route('branch-context.update'), [
-            'mode' => BranchContextMode::GlobalOperational->value,
+            'mode' => BranchContextMode::All->value,
             'branch_id' => null,
         ])
         ->assertRedirect();
 
-    // GET succeeds in Global View (read-only)
+    // GET and writes succeed in Todo ("all") mode
     $this->actingAs($admin)
         ->get('/_test/operational-probe')
         ->assertOk()
-        ->assertJson(['branch_id' => null, 'mode' => 'global_operational']);
+        ->assertJson(['branch_id' => null, 'mode' => 'all']);
 
-    // POST/PUT/PATCH/DELETE operational writes return 403 in Global View (CA-02-02)
-    $this->actingAs($admin)->post('/_test/operational-probe')->assertForbidden();
-    $this->actingAs($admin)->put('/_test/operational-probe')->assertForbidden();
-    $this->actingAs($admin)->patch('/_test/operational-probe')->assertForbidden();
-    $this->actingAs($admin)->delete('/_test/operational-probe')->assertForbidden();
+    $this->actingAs($admin)->post('/_test/operational-probe')->assertOk();
+    $this->actingAs($admin)->put('/_test/operational-probe')->assertOk();
+    $this->actingAs($admin)->patch('/_test/operational-probe')->assertOk();
+    $this->actingAs($admin)->delete('/_test/operational-probe')->assertOk();
 
     // Global Administration writes (e.g. creating a branch) remain permitted for general_admin
     $this->actingAs($admin)
@@ -162,13 +162,13 @@ test('global accountant accesses Global Fiscal View while branch-bound accountan
             ->has('branches', 2),
         );
 
-    // Global accountant CANNOT activate Global Operational View
+    // Global accountant can switch to Todo ("all") mode for consolidated fiscal read-only access
     $this->actingAs($globalAccountant)
         ->put(route('branch-context.update'), [
-            'mode' => BranchContextMode::GlobalOperational->value,
+            'mode' => BranchContextMode::All->value,
             'branch_id' => null,
         ])
-        ->assertForbidden();
+        ->assertRedirect();
 
     // Branch-bound accountant sees ONLY their assigned branch
     $this->actingAs($branchAccountant)
@@ -181,10 +181,10 @@ test('global accountant accesses Global Fiscal View while branch-bound accountan
             ->where('branches.0.id', $branchA->id),
         );
 
-    // Branch-bound accountant CANNOT switch branch context or request global/other branch fiscal scope
+    // Branch-bound accountant CANNOT switch branch context or request Todo/other branch scope
     $this->actingAs($branchAccountant)
         ->put(route('branch-context.update'), [
-            'mode' => BranchContextMode::GlobalFiscal->value,
+            'mode' => BranchContextMode::All->value,
             'branch_id' => null,
         ])
         ->assertForbidden();

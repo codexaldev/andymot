@@ -159,8 +159,8 @@ final class InventoryController extends Controller
             'closures' => $closures,
             'products' => $products,
             'lowStockCount' => $lowStockCount,
-            'canAdjust' => $actor->can('adjust', BranchStock::class) && $this->branchContext->isBranchScoped(),
-            'canClosePeriod' => $actor->can('closePeriod', BranchStock::class) && $this->branchContext->isBranchScoped(),
+            'canAdjust' => $actor->can('adjust', BranchStock::class) && $this->branchContext->isResolved(),
+            'canClosePeriod' => $actor->can('closePeriod', BranchStock::class) && $this->branchContext->isResolved(),
             'canViewCosts' => $canViewCosts,
             'filters' => [
                 'search' => $search,

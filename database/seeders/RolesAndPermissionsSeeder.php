@@ -104,8 +104,71 @@ final class RolesAndPermissionsSeeder extends Seeder
             ]);
         }
 
+        // Administrator / Owner has full access EXCEPT vehicle reception (service_orders.create),
+        // which is strictly exclusive to the Mechanic role.
+        $adminPermissions = array_values(array_filter(
+            self::PERMISSIONS,
+            static fn (string $perm): bool => $perm !== 'service_orders.create',
+        ));
+
         $rolePermissions = [
-            UserRole::GeneralAdmin->value => self::PERMISSIONS,
+            UserRole::GeneralAdmin->value => $adminPermissions,
+
+            // 1. VENDEDOR: ONLY creates pending sales receipts/boletas in POS + views needed catalogs & issued receipts.
+            UserRole::Seller->value => [
+                'pos.use',
+                'products.view',
+                'services.view',
+                'clients.view',
+                'clients.create',
+                'invoices.view',
+                'alerts.view',
+            ],
+
+            // 2. MECÁNICO: EXCLUSIVE role allowed to receive vehicles (/service-orders/reception) + patio work.
+            UserRole::Mechanic->value => [
+                'service_orders.create',
+                'service_orders.view',
+                'service_orders.update',
+                'service_orders.transition',
+                'vehicles.view',
+                'vehicles.create',
+                'vehicles.update',
+                'clients.view',
+                'clients.create',
+                'maintenance_kits.view',
+                'services.view',
+                'products.view',
+                'reminders.view',
+                'reminders.manage',
+                'alerts.view',
+            ],
+
+            // 3. CAJA (Cajero): Collects pending receipts/boletas from Seller, manages petty cash & prints paid receipts.
+            UserRole::Cashier->value => [
+                'invoices.view',
+                'payments.view',
+                'payments.create',
+                'receivables.view',
+                'cash_registers.view',
+                'cash_registers.open',
+                'cash_registers.manage_movements',
+                'cash_registers.close',
+                'pdf_links.manage',
+                'alerts.view',
+            ],
+
+            // 4. CONTABILIDAD: Strictly read-only sales reports, issued invoices, and fiscal overview.
+            UserRole::Accountant->value => [
+                'branches.switch',
+                'invoices.view',
+                'fiscal.view',
+                'global.fiscal.view',
+                'costs.view',
+                'commissions.view',
+            ],
+
+            // Legacy roles kept for backward compatibility (without vehicle reception).
             UserRole::BranchManager->value => [
                 'users.view',
                 'users.create',
@@ -136,7 +199,6 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'purchases.view',
                 'purchases.create',
                 'service_orders.view',
-                'service_orders.create',
                 'service_orders.update',
                 'service_orders.transition',
                 'service_orders.cancel',
@@ -169,7 +231,6 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'reminders.manage',
                 'pdf_links.manage',
             ],
-            // Operator intentionally lacks costs.view, purchases.*, employees.manage, payments.void, payables.*, returns.create, and catalog/inventory write permissions (R-RBAC-03 / CA-04-01).
             UserRole::Operator->value => [
                 'employees.view',
                 'clients.view',
@@ -183,7 +244,6 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'services.view',
                 'inventory.view',
                 'service_orders.view',
-                'service_orders.create',
                 'service_orders.update',
                 'service_orders.transition',
                 'service_orders.settle',
@@ -202,31 +262,6 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'reminders.view',
                 'reminders.manage',
                 'pdf_links.manage',
-            ],
-            UserRole::Accountant->value => [
-                'branches.switch',
-                'fiscal.view',
-                'costs.view',
-                'global.fiscal.view',
-                'employees.view',
-                'clients.view',
-                'vehicles.view',
-                'products.view',
-                'services.view',
-                'suppliers.view',
-                'document_series.view',
-                'inventory.view',
-                'purchases.view',
-                'service_orders.view',
-                'maintenance_kits.view',
-                'invoices.view',
-                'payment_catalogs.view',
-                'payments.view',
-                'receivables.view',
-                'payables.view',
-                'cash_registers.view',
-                'commissions.view',
-                'alerts.view',
             ],
         ];
 

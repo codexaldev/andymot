@@ -40,7 +40,7 @@ final class UserController extends Controller
         ];
 
         $assignableRoles = $actor->isGeneralAdmin()
-            ? UserRole::values()
+            ? UserRole::assignableByAdmin()
             : UserRole::assignableByBranchManager();
 
         $branches = $actor->isGeneralAdmin()

@@ -207,7 +207,7 @@ test('employees are strictly isolated by branch and global view blocks operation
 
     $this->actingAs($admin)
         ->withSession([
-            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
             ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
         ])
         ->get('/employees')
@@ -215,23 +215,23 @@ test('employees are strictly isolated by branch and global view blocks operation
         ->assertInertia(fn (Assert $page) => $page
             ->component('employees/index')
             ->has('employees', 2)
-            ->where('canManage', false)
+            ->where('canManage', true)
         );
 
     $this->actingAs($admin)
         ->withSession([
-            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
             ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
         ])
         ->post('/employees', [
             'document_type' => DocumentType::Dni->value,
             'document_number' => '47778888',
-            'full_name' => 'Bloqueado en Global',
+            'full_name' => 'Creado en Todo',
             'specialty' => MechanicSpecialty::General->value,
             'commission_type' => CommissionType::None->value,
             'commission_value' => '0',
         ])
-        ->assertForbidden();
+        ->assertRedirect('/employees');
 });
 
 test('operator cannot view mechanic commission data or manage employees, and percentage over 100 is rejected', function (): void {

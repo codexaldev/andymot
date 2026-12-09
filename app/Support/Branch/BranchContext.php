@@ -12,6 +12,8 @@ use App\Models\Branch;
  * Holds the active branch execution context for the current HTTP request, Job, or Artisan command.
  *
  * Strictly distinct from `User::$branch_id` (R-BR-03).
+ * In `All` ("Todo") mode, users with multi-branch access can read consolidated data AND create/modify
+ * records (resolving explicit branch_id from form input or falling back to main active branch).
  */
 final class BranchContext
 {
@@ -39,20 +41,22 @@ final class BranchContext
         $this->resolved = true;
     }
 
-    public function setGlobalOperational(): void
+    public function setAll(): void
     {
-        $this->mode = BranchContextMode::GlobalOperational;
+        $this->mode = BranchContextMode::All;
         $this->branchId = null;
         $this->branch = null;
         $this->resolved = true;
     }
 
+    public function setGlobalOperational(): void
+    {
+        $this->setAll();
+    }
+
     public function setGlobalFiscal(): void
     {
-        $this->mode = BranchContextMode::GlobalFiscal;
-        $this->branchId = null;
-        $this->branch = null;
-        $this->resolved = true;
+        $this->setAll();
     }
 
     public function reset(): void
@@ -100,12 +104,12 @@ final class BranchContext
 
     public function isGlobalOperational(): bool
     {
-        return $this->resolved && $this->mode === BranchContextMode::GlobalOperational;
+        return $this->isGlobal();
     }
 
     public function isGlobalFiscal(): bool
     {
-        return $this->resolved && $this->mode === BranchContextMode::GlobalFiscal;
+        return $this->isGlobal();
     }
 
     public function isBranchScoped(): bool
@@ -113,13 +117,57 @@ final class BranchContext
         return $this->resolved && $this->mode === BranchContextMode::Branch && $this->branchId !== null;
     }
 
-    public function requireBranchId(): int
+    /**
+     * Resolves a concrete branch_id for creation operations:
+     * - Returns explicit branch_id if provided.
+     * - Returns active branch_id when branch-scoped.
+     * - In `All` ("Todo") mode, checks validated `branch_id` in current HTTP request, or falls back to the main active branch.
+     */
+    public function requireBranchId(?int $explicitBranchId = null): int
     {
-        if (! $this->isBranchScoped() || $this->branchId === null) {
-            throw BranchContextException::missingBranchContext();
+        if ($explicitBranchId !== null && $explicitBranchId > 0) {
+            return $explicitBranchId;
         }
 
-        return $this->branchId;
+        if ($this->isBranchScoped() && $this->branchId !== null) {
+            return $this->branchId;
+        }
+
+        if ($this->isGlobal()) {
+            $requested = app()->bound('request') ? request()->input('branch_id') : null;
+            if (is_numeric($requested) && (int) $requested > 0) {
+                $exists = Branch::query()
+                    ->whereKey((int) $requested)
+                    ->where('is_active', true)
+                    ->exists();
+
+                if ($exists) {
+                    return (int) $requested;
+                }
+            }
+
+            $mainBranchId = $this->defaultBranchId();
+            if ($mainBranchId !== null) {
+                return $mainBranchId;
+            }
+        }
+
+        throw BranchContextException::missingBranchContext();
+    }
+
+    public function defaultBranchId(): ?int
+    {
+        if ($this->isBranchScoped() && $this->branchId !== null) {
+            return $this->branchId;
+        }
+
+        $id = Branch::query()
+            ->where('is_active', true)
+            ->orderByDesc('is_main')
+            ->orderBy('id')
+            ->value('id');
+
+        return is_numeric($id) ? (int) $id : null;
     }
 
     /**
@@ -150,7 +198,7 @@ final class BranchContext
     }
 
     /**
-     * Executes a callback under Global Operational read-only context.
+     * Executes a callback under consolidated "Todo" context.
      *
      * @template T
      *
@@ -164,7 +212,7 @@ final class BranchContext
         $previousBranch = $this->branch;
         $previousResolved = $this->resolved;
 
-        $this->setGlobalOperational();
+        $this->setAll();
 
         try {
             return $callback();

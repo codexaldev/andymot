@@ -81,7 +81,9 @@ final readonly class DocumentSeriesService
      */
     public function update(DocumentSeries $documentSeries, array $data): DocumentSeries
     {
-        $branchId = $this->branchContext->requireBranchId();
+        $branchId = $this->branchContext->isGlobal()
+            ? $documentSeries->branch_id
+            : $this->branchContext->requireBranchId();
 
         if ($documentSeries->branch_id !== $branchId) {
             abort(403, 'No puedes modificar series documentales de otra sucursal.');

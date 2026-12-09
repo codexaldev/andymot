@@ -163,7 +163,7 @@ final class PaymentController extends Controller
         });
 
         // Open same-branch invoices for quick allocation / new payment dialogs
-        $isBranchScoped = $this->branchContext->isBranchScoped();
+        $isBranchScoped = $this->branchContext->isResolved();
         $openInvoices = [];
         if ($isBranchScoped) {
             $candidates = Invoice::query()

@@ -35,10 +35,12 @@ final class CashRegisterController extends Controller
             abort(403, 'No tienes permisos para consultar Caja Chica.');
         }
 
-        $activeBranchId = $this->branchContext->branchId();
+        $activeBranchId = $this->branchContext->branchId() ?? $this->branchContext->defaultBranchId();
         $openRegister = $activeBranchId !== null
             ? CashRegister::query()
+                ->withoutBranchScope()
                 ->with(['branch:id,code,name', 'openedBy:id,name'])
+                ->where('branch_id', $activeBranchId)
                 ->where('status', CashRegisterStatus::Open->value)
                 ->first()
             : null;
@@ -101,7 +103,7 @@ final class CashRegisterController extends Controller
             });
 
         return Inertia::render('cash/index', [
-            'isGlobalReadOnly' => $this->branchContext->isGlobal(),
+            'isGlobalReadOnly' => false,
             'openRegister' => $openRegister instanceof CashRegister ? [
                 'id' => $openRegister->id,
                 'register_code' => $openRegister->register_code,
@@ -123,10 +125,13 @@ final class CashRegisterController extends Controller
         /** @var User $actor */
         $actor = $request->user();
 
+        $explicitBranchId = $request->filled('branch_id') ? $request->integer('branch_id') : null;
+
         $register = $this->cashRegisterService->openRegister(
             actor: $actor,
             openingAmount: (string) $request->validated('opening_amount'),
             notes: $request->filled('opening_notes') ? $request->string('opening_notes')->toString() : null,
+            explicitBranchId: $this->branchContext->isGlobal() ? $explicitBranchId : null,
         );
 
         return redirect()
@@ -143,6 +148,7 @@ final class CashRegisterController extends Controller
             actor: $actor,
             cashRegister: $cashRegister,
             data: $request->validated(),
+            explicitBranchId: $this->branchContext->isGlobal() ? $cashRegister->branch_id : null,
         );
 
         return redirect()
@@ -160,6 +166,7 @@ final class CashRegisterController extends Controller
             cashRegister: $cashRegister,
             countedClosingAmount: (string) $request->validated('counted_closing_amount'),
             closingNotes: $request->filled('closing_notes') ? $request->string('closing_notes')->toString() : null,
+            explicitBranchId: $this->branchContext->isGlobal() ? $cashRegister->branch_id : null,
         );
 
         $discrepancyMessage = $closed->discrepancy_amount !== '0.00'

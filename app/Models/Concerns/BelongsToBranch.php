@@ -29,7 +29,11 @@ trait BelongsToBranch
             $attemptedBranchId = is_numeric($rawBranchId) ? (int) $rawBranchId : null;
 
             if ($context->isGlobal()) {
-                throw BranchContextException::missingBranchContext();
+                if ($attemptedBranchId === null) {
+                    $model->setAttribute('branch_id', $context->requireBranchId());
+                }
+
+                return;
             }
 
             if ($context->isBranchScoped() && $context->branchId() !== null) {

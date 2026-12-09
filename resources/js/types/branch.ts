@@ -1,7 +1,4 @@
-export type BranchContextModeCode =
-    | 'branch'
-    | 'global_operational'
-    | 'global_fiscal';
+export type BranchContextModeCode = 'all' | 'branch';
 
 export type BranchSummary = {
     id: number;
@@ -28,6 +25,7 @@ export type BranchItem = {
 export type BranchContextProp = {
     mode: BranchContextModeCode;
     is_global: boolean;
+    default_branch_id: number | null;
     current_branch: {
         id: number;
         code: string;

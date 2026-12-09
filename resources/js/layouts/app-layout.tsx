@@ -3,9 +3,7 @@ import {
     AlertCircle,
     CheckCircle2,
     ChevronDown,
-    Eye,
     GitBranch,
-    Globe,
     LogOut,
     Menu,
     X,
@@ -31,11 +29,7 @@ import {
     isModuleUrlActive,
 } from '@/config/navigation';
 import { useBrandTheme } from '@/hooks/use-brand-theme';
-import {
-    BRANCH_CONTEXT_MODE_LABELS,
-    TAX_REGIME_LABELS,
-    USER_ROLE_LABELS,
-} from '@/lib/labels';
+import { TAX_REGIME_LABELS, USER_ROLE_LABELS } from '@/lib/labels';
 import { cn } from '@/lib/utils';
 import { logout } from '@/routes';
 import { update as branchContextUpdate } from '@/routes/branch-context';
@@ -358,18 +352,9 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                                             <SelectValue placeholder="Seleccionar sucursal" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {branchContext.can_global_operational && (
-                                                <SelectItem value="global_operational">
-                                                    Vista Global Operativa (Solo
-                                                    lectura)
-                                                </SelectItem>
-                                            )}
-                                            {branchContext.can_global_fiscal && (
-                                                <SelectItem value="global_fiscal">
-                                                    Vista Fiscal Global (Solo
-                                                    lectura)
-                                                </SelectItem>
-                                            )}
+                                            <SelectItem value="all">
+                                                Todo
+                                            </SelectItem>
                                             {branchContext.available_branches.map(
                                                 (branch) => (
                                                     <SelectItem
@@ -399,29 +384,6 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                             ) : null}
                         </div>
                     </header>
-
-                    {/* Read-only global context banner */}
-                    {branchContext?.is_global && (
-                        <div className="border-b bg-amber-50 px-4 py-2 text-xs text-amber-900 sm:px-6">
-                            <div className="mx-auto flex max-w-6xl items-center gap-2">
-                                <Globe className="size-4 shrink-0" />
-                                <span className="font-semibold">
-                                    {
-                                        BRANCH_CONTEXT_MODE_LABELS[
-                                            branchContext.mode
-                                        ]
-                                    }
-                                    :
-                                </span>
-                                <span className="flex items-center gap-1">
-                                    <Eye className="size-3.5" />
-                                    Modo solo lectura. Para operaciones de
-                                    sucursal selecciona una sede concreta en el
-                                    selector superior.
-                                </span>
-                            </div>
-                        </div>
-                    )}
 
                     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
                         {flash.success && (

@@ -35,6 +35,7 @@ final class StorePosSaleRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')],
             'document_type' => [
                 'required',
                 'string',

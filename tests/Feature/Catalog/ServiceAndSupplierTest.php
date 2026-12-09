@@ -183,12 +183,12 @@ test('suppliers validate Peruvian SUNAT RUC, block operator access, and block gl
 
     $this->actingAs($admin)
         ->withSession([
-            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
             ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
         ])
         ->post('/suppliers', [
             'ruc' => '20518934229',
-            'business_name' => 'Bloqueado en Global S.A.C.',
+            'business_name' => 'Proveedor Todo S.A.C.',
         ])
-        ->assertForbidden();
+        ->assertRedirect('/suppliers');
 });

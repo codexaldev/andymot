@@ -78,7 +78,7 @@ final class MaintenanceKitController extends Controller
             'kits' => $kits,
             'products' => $products,
             'services' => $services,
-            'canManage' => $actor->can('create', MaintenanceKit::class) && $this->branchContext->isBranchScoped(),
+            'canManage' => $actor->can('create', MaintenanceKit::class) && $this->branchContext->isResolved(),
             'filters' => [
                 'search' => $search,
             ],

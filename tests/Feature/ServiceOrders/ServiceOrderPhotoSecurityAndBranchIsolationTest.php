@@ -57,7 +57,7 @@ test('CA-06-02: backend rejects spoofed MIME files, enforces max 4 photos and 30
     $mechanicA = Employee::query()->withoutBranchScope()->where('branch_id', $branchA->id)->firstOrFail();
 
     $operatorA = User::factory()->create(['branch_id' => $branchA->id, 'must_change_password' => false]);
-    $operatorA->assignRole(UserRole::Operator->value);
+    $operatorA->assignRole(UserRole::Mechanic->value);
 
     $managerB = User::factory()->create(['branch_id' => $branchB->id, 'must_change_password' => false]);
     $managerB->assignRole(UserRole::BranchManager->value);
@@ -224,7 +224,7 @@ test('R-BR-02 & R-BR-04: cross-branch vehicle technical history exposes only tec
     $mechanicA = Employee::query()->withoutBranchScope()->where('branch_id', $branchA->id)->firstOrFail();
 
     $operatorA = User::factory()->create(['branch_id' => $branchA->id, 'must_change_password' => false]);
-    $operatorA->assignRole(UserRole::Operator->value);
+    $operatorA->assignRole(UserRole::Mechanic->value);
 
     $operatorB = User::factory()->create(['branch_id' => $branchB->id, 'must_change_password' => false]);
     $operatorB->assignRole(UserRole::Operator->value);
@@ -260,7 +260,7 @@ test('R-BR-02 & R-BR-04: cross-branch vehicle technical history exposes only tec
             ->missing('technicalHistory.0.total')
         );
 
-    // Global Operational View allows reading orders across branches, but blocks writes with 403
+    // Todo ("all") mode allows reading orders across branches, and vehicle reception remains Mechanic-only (403 for admin)
     $admin = User::factory()->create(['branch_id' => null, 'must_change_password' => false]);
     $admin->assignRole(UserRole::GeneralAdmin->value);
 
@@ -268,7 +268,7 @@ test('R-BR-02 & R-BR-04: cross-branch vehicle technical history exposes only tec
 
     $this->actingAs($admin)
         ->withSession([
-            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
             ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
         ])
         ->get("/service-orders/{$orderA->id}")
@@ -276,7 +276,7 @@ test('R-BR-02 & R-BR-04: cross-branch vehicle technical history exposes only tec
 
     $this->actingAs($admin)
         ->withSession([
-            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
             ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
         ])
         ->post('/service-orders', [
@@ -286,16 +286,16 @@ test('R-BR-02 & R-BR-04: cross-branch vehicle technical history exposes only tec
             'payer_type' => ServiceOrderPayerType::Client->value,
             'mileage' => 19500,
             'fuel_level' => FuelLevel::Half->value,
-            'reported_issue' => 'Bloqueado en Vista Global',
+            'reported_issue' => 'Bloqueado para no mecánicos',
         ])
         ->assertForbidden();
 
-    // Accountant has read-only visibility on own branch and cannot create/transition
+    // Accountant is strictly limited to sales/fiscal reports and cannot access service orders
     $accountantA = User::factory()->create(['branch_id' => $branchA->id, 'must_change_password' => false]);
     $accountantA->assignRole(UserRole::Accountant->value);
 
-    $this->actingAs($accountantA)->get('/service-orders')->assertOk();
-    $this->actingAs($accountantA)->get("/service-orders/{$orderA->id}")->assertOk();
+    $this->actingAs($accountantA)->get('/service-orders')->assertForbidden();
+    $this->actingAs($accountantA)->get("/service-orders/{$orderA->id}")->assertForbidden();
     $this->actingAs($accountantA)->post('/service-orders', [])->assertForbidden();
     $this->actingAs($accountantA)->post("/service-orders/{$orderA->id}/transition", [
         'to_status' => ServiceOrderStatus::InProgress->value,

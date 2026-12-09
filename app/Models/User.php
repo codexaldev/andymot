@@ -116,6 +116,21 @@ class User extends Authenticatable
         return $this->hasRole(UserRole::BranchManager->value);
     }
 
+    public function isSeller(): bool
+    {
+        return $this->hasRole(UserRole::Seller->value);
+    }
+
+    public function isMechanic(): bool
+    {
+        return $this->hasRole(UserRole::Mechanic->value);
+    }
+
+    public function isCashier(): bool
+    {
+        return $this->hasRole(UserRole::Cashier->value);
+    }
+
     public function isAccountant(): bool
     {
         return $this->hasRole(UserRole::Accountant->value);

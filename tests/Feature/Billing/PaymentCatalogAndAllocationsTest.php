@@ -169,17 +169,17 @@ test('shared payment catalogs seed idempotently, allow general_admin CRUD in act
     expect(PaymentTerm::query()->where('code', 'CRED-45')->firstOrFail()->is_default)->toBeTrue()
         ->and(PaymentTerm::query()->where('is_default', true)->count())->toBe(1);
 
-    // General admin in Global Operational mode is blocked from operational writes (403)
+    // General admin in Todo ("all") mode is allowed to perform writes
     $this->actingAs($admin)
-        ->withSession([ResolveBranchContext::SESSION_MODE_KEY => 'global_operational', ResolveBranchContext::SESSION_BRANCH_ID_KEY => null])
+        ->withSession([ResolveBranchContext::SESSION_MODE_KEY => 'all', ResolveBranchContext::SESSION_BRANCH_ID_KEY => null])
         ->post('/settings/payment-catalogs/banks', [
-            'code' => 'GLOB-BLK',
-            'name' => 'Banco Bloqueado Global',
-            'short_name' => 'Bloqueado',
+            'code' => 'GLOB-ALL',
+            'name' => 'Banco Creado en Todo',
+            'short_name' => 'TodoBank',
             'currency_code' => CurrencyCode::Pen->value,
             'is_active' => true,
         ])
-        ->assertForbidden();
+        ->assertRedirect('/settings/payment-catalogs');
 });
 
 test('CA-08A-01 & CA-08A-02: advance on in_progress order auto-allocates on settlement without mutating invoice row, and cross-branch payment returns 403', function (): void {

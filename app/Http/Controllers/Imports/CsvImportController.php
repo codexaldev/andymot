@@ -10,7 +10,6 @@ use App\Http\Requests\Imports\ConfirmCsvImportRequest;
 use App\Http\Requests\Imports\PreviewCsvImportRequest;
 use App\Models\User;
 use App\Services\Imports\CsvImportService;
-use App\Support\Branch\BranchContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -23,7 +22,6 @@ final class CsvImportController extends Controller
 {
     public function __construct(
         private readonly CsvImportService $csvImportService,
-        private readonly BranchContext $branchContext,
     ) {}
 
     public function index(Request $request): Response
@@ -36,7 +34,7 @@ final class CsvImportController extends Controller
         }
 
         return Inertia::render('imports/index', [
-            'isGlobalReadOnly' => $this->branchContext->isGlobal(),
+            'isGlobalReadOnly' => false,
             'preview' => $request->session()->get('csv_import_preview'),
         ]);
     }

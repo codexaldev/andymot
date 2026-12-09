@@ -20,6 +20,7 @@ final class OpenCashRegisterRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'branch_id' => ['nullable', 'integer', 'exists:branches,id'],
             'opening_amount' => ['required', 'numeric', 'min:0', 'regex:/^\d{1,10}(\.\d{1,2})?$/'],
             'opening_notes' => ['nullable', 'string', 'max:500'],
         ];

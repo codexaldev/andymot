@@ -24,24 +24,24 @@ test('branch_manager anti-escalation prevents creating admins/managers, cross-br
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->component('settings/users')
-            ->where('assignableRoles', ['operator', 'accountant'])
+            ->where('assignableRoles', ['seller', 'mechanic', 'cashier', 'accountant'])
             ->has('users', 3), // managerA, otherManagerA, operatorA
         );
 
-    // Manager A CAN create operator and accountant in Branch A
+    // Manager A CAN create seller/mechanic/cashier/accountant in Branch A
     $this->actingAs($managerA)
         ->post(route('settings.users.store'), [
-            'name' => 'Operador Nuevo',
+            'name' => 'Vendedor Nuevo',
             'email' => 'nuevo-op@andymotors.pe',
             'password' => 'SecretPass123!',
             'password_confirmation' => 'SecretPass123!',
-            'role' => UserRole::Operator->value,
+            'role' => UserRole::Seller->value,
             'branch_id' => $branchA->id,
         ])
         ->assertRedirect(route('settings.users.index'));
 
     $createdOp = User::query()->where('email', 'nuevo-op@andymotors.pe')->firstOrFail();
-    expect($createdOp->hasRole(UserRole::Operator->value))->toBeTrue()
+    expect($createdOp->hasRole(UserRole::Seller->value))->toBeTrue()
         ->and($createdOp->branch_id)->toBe($branchA->id)
         ->and($createdOp->must_change_password)->toBeTrue();
 

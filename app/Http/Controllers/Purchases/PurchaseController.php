@@ -144,7 +144,7 @@ final class PurchaseController extends Controller
             'purchases' => $paginator,
             'suppliers' => $suppliers,
             'products' => $products,
-            'canCreate' => $actor->can('create', Purchase::class) && $this->branchContext->isBranchScoped(),
+            'canCreate' => $actor->can('create', Purchase::class) && $this->branchContext->isResolved(),
             'taxRegime' => $companySetting->tax_regime->value,
             'discriminatesIgv' => $discriminatesIgv,
             'taxCreditPenTotal' => $taxCreditPenTotal,

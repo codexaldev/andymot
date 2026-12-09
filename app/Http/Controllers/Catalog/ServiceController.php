@@ -46,8 +46,8 @@ final class ServiceController extends Controller
 
         return Inertia::render('catalog/services', [
             'services' => $paginator,
-            'canManage' => $actor->can('create', Service::class) && $this->branchContext->isBranchScoped(),
-            'canManageBranchPrices' => $actor->can('manageBranchPrice', Service::class) && $this->branchContext->isBranchScoped(),
+            'canManage' => $actor->can('create', Service::class) && $this->branchContext->isResolved(),
+            'canManageBranchPrices' => $actor->can('manageBranchPrice', Service::class) && $this->branchContext->isResolved(),
             'filters' => [
                 'category' => is_string($filters['category']) ? $filters['category'] : '',
                 'tax_affectation' => is_string($filters['tax_affectation']) ? $filters['tax_affectation'] : '',

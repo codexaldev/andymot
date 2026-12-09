@@ -182,14 +182,14 @@ test('CA-05-04 & R-RBAC-03: Branch B cannot see or alter Branch A stock/Kardex, 
 
     $this->actingAs($admin)
         ->withSession([
-            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
             ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
         ])
         ->post('/inventory/adjust', [
             'product_id' => $product->id,
             'direction' => 'in',
             'quantity' => '1',
-            'reason' => 'Bloqueado en Vista Global',
+            'reason' => 'Ajuste en modo Todo',
         ])
-        ->assertForbidden();
+        ->assertRedirect('/inventory');
 });

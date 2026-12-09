@@ -81,7 +81,13 @@ export default function CashRegistersPage({
     activeMovements,
     history,
 }: CashRegisterPageProps) {
-    const { auth, company } = usePage<SharedPageProps>().props;
+    const { auth, company, branchContext } = usePage<SharedPageProps>().props;
+    const isAllBranchesMode = branchContext?.is_global ?? false;
+    const defaultBranchId = branchContext?.default_branch_id
+        ? String(branchContext.default_branch_id)
+        : branchContext?.available_branches[0]
+          ? String(branchContext.available_branches[0].id)
+          : '';
     const symbol = company.currency_symbol;
 
     const [openDialog, setOpenDialog] = useState(false);
@@ -89,6 +95,7 @@ export default function CashRegistersPage({
     const [closeDialog, setCloseDialog] = useState(false);
 
     const openForm = useForm({
+        branch_id: defaultBranchId,
         opening_amount: '0.00',
         opening_notes: '',
     });
@@ -652,6 +659,47 @@ export default function CashRegistersPage({
                                 caja en esta sucursal.
                             </DialogDescription>
                         </DialogHeader>
+
+                        {isAllBranchesMode &&
+                            branchContext &&
+                            branchContext.available_branches.length > 0 && (
+                                <div className="space-y-2">
+                                    <Label htmlFor="cash_open_branch">
+                                        Sucursal
+                                    </Label>
+                                    <Select
+                                        value={openForm.data.branch_id}
+                                        onValueChange={(value) =>
+                                            openForm.setData('branch_id', value)
+                                        }
+                                    >
+                                        <SelectTrigger id="cash_open_branch">
+                                            <SelectValue placeholder="Seleccionar sucursal..." />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            {branchContext.available_branches.map(
+                                                (branch) => (
+                                                    <SelectItem
+                                                        key={branch.id}
+                                                        value={String(
+                                                            branch.id,
+                                                        )}
+                                                    >
+                                                        {branch.code} —{' '}
+                                                        {branch.name}
+                                                        {branch.is_main
+                                                            ? ' (Principal)'
+                                                            : ''}
+                                                    </SelectItem>
+                                                ),
+                                            )}
+                                        </SelectContent>
+                                    </Select>
+                                    <InputError
+                                        message={openForm.errors.branch_id}
+                                    />
+                                </div>
+                            )}
 
                         <div className="space-y-2">
                             <Label htmlFor="opening_amount">

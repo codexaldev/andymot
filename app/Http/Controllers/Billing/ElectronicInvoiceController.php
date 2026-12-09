@@ -39,7 +39,7 @@ final class ElectronicInvoiceController extends Controller
             abort(403, 'No tienes permisos para reenviar comprobantes electrónicos.');
         }
 
-        if ($this->branchContext->branchId() !== $invoice->branch_id) {
+        if (! $this->branchContext->isGlobal() && $this->branchContext->branchId() !== $invoice->branch_id) {
             abort(403, 'No puedes reenviar comprobantes de otra sucursal.');
         }
 
@@ -132,7 +132,9 @@ final class ElectronicInvoiceController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user();
-        $branchId = $this->branchContext->requireBranchId();
+        $branchId = $this->branchContext->isGlobal()
+            ? $invoice->branch_id
+            : $this->branchContext->requireBranchId();
 
         $voidRequest = $this->voidService->requestVoid(
             actor: $actor,

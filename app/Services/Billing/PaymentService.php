@@ -59,17 +59,25 @@ final readonly class PaymentService
      */
     public function recordCustomerPayment(User $actor, array $data, ?int $explicitBranchId = null): Payment
     {
-        $branchId = $explicitBranchId ?? $this->branchContext->requireBranchId();
-        $methodData = $this->resolvePaymentMethodAndAmounts($data);
-        $paidAt = isset($data['paid_at']) && is_string($data['paid_at']) && trim($data['paid_at']) !== ''
-            ? CarbonImmutable::parse($data['paid_at'])
-            : now();
-
         $serviceOrderId = isset($data['service_order_id']) && is_numeric($data['service_order_id']) && (int) $data['service_order_id'] > 0
             ? (int) $data['service_order_id']
             : null;
 
         $allocationsInput = $this->normalizeAllocationRows($data['allocations'] ?? [], 'invoice_id');
+
+        $branchId = $explicitBranchId;
+        if ($branchId === null && $this->branchContext->isGlobal()) {
+            if ($serviceOrderId !== null) {
+                $branchId = ServiceOrder::query()->withoutBranchScope()->whereKey($serviceOrderId)->value('branch_id');
+            } elseif ($allocationsInput !== []) {
+                $branchId = Invoice::query()->withoutBranchScope()->whereKey($allocationsInput[0]['target_id'])->value('branch_id');
+            }
+        }
+        $branchId = is_numeric($branchId) ? (int) $branchId : $this->branchContext->requireBranchId();
+        $methodData = $this->resolvePaymentMethodAndAmounts($data);
+        $paidAt = isset($data['paid_at']) && is_string($data['paid_at']) && trim($data['paid_at']) !== ''
+            ? CarbonImmutable::parse($data['paid_at'])
+            : now();
 
         if ($serviceOrderId === null && $allocationsInput === []) {
             throw ValidationException::withMessages([
@@ -271,18 +279,22 @@ final readonly class PaymentService
      */
     public function recordSupplierPayment(User $actor, array $data, ?int $explicitBranchId = null): Payment
     {
-        $branchId = $explicitBranchId ?? $this->branchContext->requireBranchId();
-        $methodData = $this->resolvePaymentMethodAndAmounts($data);
-        $paidAt = isset($data['paid_at']) && is_string($data['paid_at']) && trim($data['paid_at']) !== ''
-            ? CarbonImmutable::parse($data['paid_at'])
-            : now();
-
         $allocationsInput = $this->normalizeAllocationRows($data['allocations'] ?? [], 'purchase_id');
         if ($allocationsInput === []) {
             throw ValidationException::withMessages([
                 'allocations' => 'Debes seleccionar al menos una compra de proveedor para imputar el pago.',
             ]);
         }
+
+        $branchId = $explicitBranchId;
+        if ($branchId === null && $this->branchContext->isGlobal()) {
+            $branchId = Purchase::query()->withoutBranchScope()->whereKey($allocationsInput[0]['target_id'])->value('branch_id');
+        }
+        $branchId = is_numeric($branchId) ? (int) $branchId : $this->branchContext->requireBranchId();
+        $methodData = $this->resolvePaymentMethodAndAmounts($data);
+        $paidAt = isset($data['paid_at']) && is_string($data['paid_at']) && trim($data['paid_at']) !== ''
+            ? CarbonImmutable::parse($data['paid_at'])
+            : now();
 
         return DB::transaction(function () use ($actor, $branchId, $data, $methodData, $paidAt, $allocationsInput): Payment {
             $supplierId = isset($data['supplier_id']) && is_numeric($data['supplier_id']) && (int) $data['supplier_id'] > 0

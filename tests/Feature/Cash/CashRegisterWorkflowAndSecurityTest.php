@@ -29,7 +29,6 @@ use Database\Seeders\PaymentCatalogSeeder;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Database\Seeders\TaxRateSeeder;
 use Database\Seeders\WorkshopDemoSeeder;
-use Inertia\Testing\AssertableInertia as Assert;
 use Spatie\Activitylog\Models\Activity;
 
 beforeEach(function (): void {
@@ -203,11 +202,10 @@ test('CA-08B-01: supports manual in/out with document, audits closing discrepanc
         ])
         ->assertForbidden();
 
-    // Accountant can view Cash Registers page (read-only) but cannot open or record movements (403)
+    // Accountant is strictly read-only for sales/fiscal reports and cannot access Cash Registers (403)
     $this->actingAs($accountant)
         ->get('/cash-registers')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('cash/index'));
+        ->assertForbidden();
 
     $this->actingAs($accountant)
         ->postJson("/cash-registers/{$registerA->id}/movements", [
@@ -218,11 +216,14 @@ test('CA-08B-01: supports manual in/out with document, audits closing discrepanc
         ])
         ->assertForbidden();
 
-    // Global Operational View blocks writes (403)
+    // Todo ("all") mode allows opening cash register for a branch without an open turn (Branch B)
     $this->actingAs($admin)
-        ->withSession([ResolveBranchContext::SESSION_MODE_KEY => 'global_operational'])
-        ->postJson('/cash-registers/open', ['opening_amount' => '100.00'])
-        ->assertForbidden();
+        ->withSession([ResolveBranchContext::SESSION_MODE_KEY => 'all'])
+        ->post('/cash-registers/open', [
+            'branch_id' => $branchB->id,
+            'opening_amount' => '100.00',
+        ])
+        ->assertRedirect();
 
     // Record manual IN (+50.00) and manual OUT (-30.00) in Branch A -> expected balance = 220.00
     $this->actingAs($managerA)

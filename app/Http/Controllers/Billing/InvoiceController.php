@@ -127,7 +127,7 @@ final class InvoiceController extends Controller
 
         $timezone = (string) config('app.timezone', 'America/Lima');
         $canViewCosts = $actor->can('viewInternalCosts', Invoice::class);
-        $isBranchScoped = $this->branchContext->isBranchScoped();
+        $isBranchScoped = $this->branchContext->isResolved();
 
         if ($paymentStatus !== '') {
             // Filter strictly by derived payment_status from payment_allocations + invoice_returns (CA-08A-02).
@@ -320,7 +320,7 @@ final class InvoiceController extends Controller
 
         $timezone = (string) config('app.timezone', 'America/Lima');
         $canViewCosts = $actor->can('viewInternalCosts', Invoice::class);
-        $isBranchScoped = $this->branchContext->isBranchScoped();
+        $isBranchScoped = $this->branchContext->isResolved();
         $derived = $this->balanceService->summarizeInvoice($invoice);
 
         // Compute already returned quantity per invoice item for return modal
@@ -507,21 +507,19 @@ final class InvoiceController extends Controller
             $invoiceData['internal_cost_total'] = $invoice->internal_cost_total;
         }
 
-        $canCreateReturn = $isBranchScoped
+        $sameBranch = $this->branchContext->isGlobal()
+            || ($isBranchScoped && $this->branchContext->branchId() === $invoice->branch_id);
+        $canCreateReturn = $sameBranch
             && $invoice->document_type === DocumentSeriesType::InternalSaleNote
             && $invoice->status === InvoiceStatus::Issued
-            && $actor->can('returns.create')
-            && $this->branchContext->branchId() === $invoice->branch_id;
+            && $actor->can('returns.create');
 
-        $canRecordPayment = $isBranchScoped
+        $canRecordPayment = $sameBranch
             && $invoice->status === InvoiceStatus::Issued
             && $invoice->document_type !== DocumentSeriesType::Quote
             && ! $invoice->document_type->isCreditNote()
             && $this->calculator->isPositive($derived['balance_due'])
-            && $actor->can('payments.create')
-            && $this->branchContext->branchId() === $invoice->branch_id;
-
-        $sameBranch = $isBranchScoped && $this->branchContext->branchId() === $invoice->branch_id;
+            && $actor->can('payments.create');
         $canResendElectronic = $sameBranch
             && $invoice->document_type->isElectronicSunat()
             && in_array($invoice->electronic_status, [InvoiceElectronicStatus::Pending, InvoiceElectronicStatus::Rejected], true)

@@ -22,6 +22,10 @@ final class ReturnPolicy
 
         $context = app(BranchContext::class);
 
+        if ($context->isGlobal()) {
+            return true;
+        }
+
         return $context->isBranchScoped() && $context->branchId() === $invoice->branch_id;
     }
 }

@@ -63,16 +63,16 @@ export default function FiscalOverview({
             title="Vista fiscal y tributaria"
             subtitle={
                 isGlobalFiscalScope
-                    ? 'Consulta consolidada de todas las sucursales (solo lectura)'
-                    : 'Consulta tributaria restringida a la sucursal activa (solo lectura)'
+                    ? 'Consulta consolidada de todas las sucursales (Todo)'
+                    : 'Consulta tributaria de la sucursal activa'
             }
         >
             <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="outline" className="gap-1.5">
                     <Eye className="size-3.5" />
                     {isGlobalFiscalScope
-                        ? 'Vista Fiscal Global (Solo lectura)'
-                        : 'Vista Fiscal por Sucursal (Solo lectura)'}
+                        ? 'Vista fiscal — Todo'
+                        : 'Vista fiscal por sucursal'}
                 </Badge>
                 <Badge variant="secondary">
                     {TAX_REGIME_LABELS[companyFiscal.tax_regime]}

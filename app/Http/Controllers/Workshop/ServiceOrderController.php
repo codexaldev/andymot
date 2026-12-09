@@ -91,7 +91,7 @@ final class ServiceOrderController extends Controller
         ];
 
         $timezone = (string) config('app.timezone', 'America/Lima');
-        $isBranchScoped = $this->branchContext->isBranchScoped();
+        $isBranchScoped = $this->branchContext->isResolved();
         $canTransitionBase = $actor->can('service_orders.transition') && $isBranchScoped;
 
         $paginator = $this->serviceOrderService->paginatePatio($filters)->through(
@@ -219,7 +219,7 @@ final class ServiceOrderController extends Controller
             ->values()
             ->all();
 
-        $isBranchScoped = $this->branchContext->isBranchScoped();
+        $isBranchScoped = $this->branchContext->isResolved();
 
         return Inertia::render('service-orders/create', [
             'mechanics' => $mechanics,
@@ -387,7 +387,7 @@ final class ServiceOrderController extends Controller
         ]);
 
         $timezone = (string) config('app.timezone', 'America/Lima');
-        $isBranchScoped = $this->branchContext->isBranchScoped();
+        $isBranchScoped = $this->branchContext->isResolved();
         $isTerminal = $serviceOrder->status->isTerminal();
         $activeInvoice = $serviceOrder->activeInvoice;
         $hasActiveInvoice = $activeInvoice instanceof Invoice;
@@ -741,7 +741,7 @@ final class ServiceOrderController extends Controller
                 'currency_symbol' => $company->currency_symbol,
             ],
             'receiptPdfUrl' => route('service-orders.receipt-pdf', $serviceOrder),
-            'canManagePdfLinks' => $isBranchScoped && $this->branchContext->branchId() === $serviceOrder->branch_id && $actor->can('pdf_links.manage'),
+            'canManagePdfLinks' => ($this->branchContext->isGlobal() || $this->branchContext->branchId() === $serviceOrder->branch_id) && $actor->can('pdf_links.manage'),
             'pdfShareLinks' => PdfShareLink::query()
                 ->withoutBranchScope()
                 ->where('branch_id', $serviceOrder->branch_id)

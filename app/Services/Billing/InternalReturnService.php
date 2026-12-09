@@ -54,7 +54,9 @@ final readonly class InternalReturnService
         array $data,
         ?int $explicitBranchId = null,
     ): InvoiceReturn {
-        $branchId = $explicitBranchId ?? $this->branchContext->requireBranchId();
+        $branchId = $explicitBranchId ?? ($this->branchContext->isGlobal()
+            ? $invoice->branch_id
+            : $this->branchContext->requireBranchId());
 
         if ($invoice->branch_id !== $branchId) {
             throw new AuthorizationException('No puedes registrar devoluciones sobre comprobantes de otra sucursal.');

@@ -7,9 +7,12 @@ namespace App\Enums;
 enum UserRole: string
 {
     case GeneralAdmin = 'general_admin';
+    case Seller = 'seller';
+    case Mechanic = 'mechanic';
+    case Cashier = 'cashier';
+    case Accountant = 'accountant';
     case BranchManager = 'branch_manager';
     case Operator = 'operator';
-    case Accountant = 'accountant';
 
     /**
      * @return list<string>
@@ -23,14 +26,32 @@ enum UserRole: string
     }
 
     /**
-     * Roles that a branch_manager is permitted to create or assign within their own branch (R-RBAC-01).
+     * Strict 5 operational roles exposed in /settings/users management.
+     *
+     * @return list<string>
+     */
+    public static function assignableByAdmin(): array
+    {
+        return [
+            self::GeneralAdmin->value,
+            self::Seller->value,
+            self::Mechanic->value,
+            self::Cashier->value,
+            self::Accountant->value,
+        ];
+    }
+
+    /**
+     * Roles that a branch_manager is permitted to create or assign within their own branch.
      *
      * @return list<string>
      */
     public static function assignableByBranchManager(): array
     {
         return [
-            self::Operator->value,
+            self::Seller->value,
+            self::Mechanic->value,
+            self::Cashier->value,
             self::Accountant->value,
         ];
     }
@@ -38,7 +59,7 @@ enum UserRole: string
     public function requiresBranch(): bool
     {
         return match ($this) {
-            self::BranchManager, self::Operator => true,
+            self::Seller, self::Mechanic, self::Cashier, self::BranchManager, self::Operator => true,
             self::GeneralAdmin, self::Accountant => false,
         };
     }
@@ -62,8 +83,8 @@ enum UserRole: string
         return match ($this) {
             self::GeneralAdmin => '100.0000',
             self::BranchManager => '15.0000',
-            self::Operator => '5.0000',
-            self::Accountant => '0.0000',
+            self::Seller, self::Operator => '5.0000',
+            self::Mechanic, self::Cashier, self::Accountant => '0.0000',
         };
     }
 }

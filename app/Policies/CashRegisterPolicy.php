@@ -21,14 +21,14 @@ final class CashRegisterPolicy
             return false;
         }
 
-        return $this->canAccessBranch($user, $cashRegister->branch_id, allowGlobal: true);
+        return $this->canAccessBranch($user, $cashRegister->branch_id);
     }
 
     public function open(User $user): bool
     {
         return $user->is_active
             && $user->can('cash_registers.open')
-            && app(BranchContext::class)->isBranchScoped();
+            && app(BranchContext::class)->isResolved();
     }
 
     public function recordMovement(User $user, CashRegister $cashRegister): bool
@@ -37,7 +37,7 @@ final class CashRegisterPolicy
             return false;
         }
 
-        return $this->canAccessBranch($user, $cashRegister->branch_id, allowGlobal: false);
+        return $this->canAccessBranch($user, $cashRegister->branch_id);
     }
 
     public function close(User $user, CashRegister $cashRegister): bool
@@ -46,10 +46,10 @@ final class CashRegisterPolicy
             return false;
         }
 
-        return $this->canAccessBranch($user, $cashRegister->branch_id, allowGlobal: false);
+        return $this->canAccessBranch($user, $cashRegister->branch_id);
     }
 
-    private function canAccessBranch(User $user, int $branchId, bool $allowGlobal): bool
+    private function canAccessBranch(User $user, int $branchId): bool
     {
         if ($user->branch_id !== null) {
             return $branchId === $user->branch_id;
@@ -57,7 +57,7 @@ final class CashRegisterPolicy
 
         $context = app(BranchContext::class);
 
-        if ($allowGlobal && $context->isGlobal()) {
+        if ($context->isGlobal()) {
             return true;
         }
 

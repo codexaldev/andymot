@@ -61,8 +61,8 @@ final class ClientController extends Controller
 
         return Inertia::render('clients/index', [
             'clients' => $paginator,
-            'canCreate' => $actor->can('create', Client::class) && $this->branchContext->isBranchScoped(),
-            'canUpdate' => $actor->can('clients.update') && $this->branchContext->isBranchScoped(),
+            'canCreate' => $actor->can('create', Client::class) && $this->branchContext->isResolved(),
+            'canUpdate' => $actor->can('clients.update') && $this->branchContext->isResolved(),
             'canAnonymize' => $actor->can('clients.anonymize'),
             'filters' => [
                 'document_type' => is_string($filters['document_type']) ? $filters['document_type'] : '',

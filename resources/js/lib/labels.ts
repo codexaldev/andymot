@@ -81,28 +81,35 @@ export const ACTIVE_STATUS_LABELS: Record<'active' | 'inactive', string> = {
 };
 
 export const USER_ROLE_LABELS: Record<UserRoleCode, string> = {
-    general_admin: 'Administrador General',
+    general_admin: 'Administrador',
+    seller: 'Vendedor',
+    mechanic: 'Mecánico',
+    cashier: 'Caja',
+    accountant: 'Contabilidad',
     branch_manager: 'Jefe de Sucursal',
     operator: 'Operador',
-    accountant: 'Contador',
 };
 
 export const USER_ROLE_DESCRIPTIONS: Record<UserRoleCode, string> = {
     general_admin:
-        'Acceso total de administración global, sucursales, auditoría y vista global de solo lectura.',
-    branch_manager:
-        'Administra su sucursal asignada y solo puede gestionar operadores y contadores de su propia sede.',
-    operator:
-        'Opera recepción y atención en su sucursal; sin acceso a costos de compra ni márgenes.',
+        'Acceso administrativo total (sucursales, usuarios, configuración, inventario, auditoría y vista Todo). No recepciona vehículos.',
+    seller: 'Emite boletas y recibos de venta en POS que quedan pendientes de cobro para Caja. No registra pagos ni opera caja chica.',
+    mechanic:
+        'Único rol autorizado para recepcionar vehículos y actualizar órdenes de servicio en patio.',
+    cashier:
+        'Cobra las boletas/recibos pendientes emitidos por el Vendedor, gestiona caja chica e imprime comprobantes pagados.',
     accountant:
-        'Acceso fiscal y tributario de solo lectura (global si no tiene sucursal asignada, o restringido a su sede).',
+        'Acceso estrictamente de solo lectura a comprobantes, reportes de ventas y vista fiscal.',
+    branch_manager:
+        'Administra su sucursal asignada y solo puede gestionar personal de su propia sede.',
+    operator:
+        'Opera atención en su sucursal sin acceso a costos de compra ni márgenes.',
 };
 
 export const BRANCH_CONTEXT_MODE_LABELS: Record<BranchContextModeCode, string> =
     {
+        all: 'Todo',
         branch: 'Sucursal activa',
-        global_operational: 'Vista Global Operativa (Solo lectura)',
-        global_fiscal: 'Vista Fiscal Global (Solo lectura)',
     };
 
 export const DOCUMENT_TYPE_LABELS: Record<DocumentTypeCode, string> = {

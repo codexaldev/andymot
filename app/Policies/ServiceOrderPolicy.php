@@ -21,12 +21,17 @@ final class ServiceOrderPolicy
             return false;
         }
 
-        return $this->matchesBranchScope($user, $serviceOrder, allowGlobalRead: true);
+        return $this->matchesBranchScope($user, $serviceOrder);
     }
 
+    /**
+     * Vehicle reception (/service-orders/reception) is EXCLUSIVELY reserved to the Mechanic role.
+     */
     public function create(User $user): bool
     {
-        return $user->is_active && $user->can('service_orders.create');
+        return $user->is_active
+            && $user->isMechanic()
+            && $user->can('service_orders.create');
     }
 
     public function update(User $user, ServiceOrder $serviceOrder): bool
@@ -35,7 +40,7 @@ final class ServiceOrderPolicy
             return false;
         }
 
-        return $this->matchesBranchScope($user, $serviceOrder, allowGlobalRead: false);
+        return $this->matchesBranchScope($user, $serviceOrder);
     }
 
     public function transition(User $user, ServiceOrder $serviceOrder): bool
@@ -44,7 +49,7 @@ final class ServiceOrderPolicy
             return false;
         }
 
-        return $this->matchesBranchScope($user, $serviceOrder, allowGlobalRead: false);
+        return $this->matchesBranchScope($user, $serviceOrder);
     }
 
     public function cancel(User $user, ServiceOrder $serviceOrder): bool
@@ -53,7 +58,7 @@ final class ServiceOrderPolicy
             return false;
         }
 
-        return $this->matchesBranchScope($user, $serviceOrder, allowGlobalRead: false);
+        return $this->matchesBranchScope($user, $serviceOrder);
     }
 
     public function settle(User $user, ServiceOrder $serviceOrder): bool
@@ -62,10 +67,10 @@ final class ServiceOrderPolicy
             return false;
         }
 
-        return $this->matchesBranchScope($user, $serviceOrder, allowGlobalRead: false);
+        return $this->matchesBranchScope($user, $serviceOrder);
     }
 
-    private function matchesBranchScope(User $user, ServiceOrder $serviceOrder, bool $allowGlobalRead): bool
+    private function matchesBranchScope(User $user, ServiceOrder $serviceOrder): bool
     {
         if ($user->branch_id !== null) {
             return $serviceOrder->branch_id === $user->branch_id;
@@ -74,7 +79,7 @@ final class ServiceOrderPolicy
         $context = app(BranchContext::class);
 
         if ($context->isGlobal()) {
-            return $allowGlobalRead;
+            return true;
         }
 
         if ($context->isBranchScoped() && $context->branchId() !== null) {

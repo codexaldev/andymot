@@ -56,7 +56,7 @@ final class DocumentSeriesController extends Controller
 
         return Inertia::render('settings/document-series', [
             'seriesList' => $items,
-            'canManage' => $actor->can('create', DocumentSeries::class) && $this->branchContext->isBranchScoped(),
+            'canManage' => $actor->can('create', DocumentSeries::class) && $this->branchContext->isResolved(),
             'taxRegime' => $companySetting->tax_regime->value,
             'allowsFacturas' => $allowsFacturas,
         ]);

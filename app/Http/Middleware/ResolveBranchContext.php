@@ -35,7 +35,7 @@ final readonly class ResolveBranchContext
             return $next($request);
         }
 
-        // Fixed branch assignment overrides any session context (R-BR-03).
+        // Fixed branch assignment overrides any session context.
         if ($user->branch_id !== null) {
             $assignedBranch = Branch::query()
                 ->whereKey($user->branch_id)
@@ -54,14 +54,8 @@ final readonly class ResolveBranchContext
         $sessionMode = $request->session()->get(self::SESSION_MODE_KEY);
         $sessionBranchId = $request->session()->get(self::SESSION_BRANCH_ID_KEY);
 
-        if ($user->isGeneralAdmin()) {
-            $this->resolveForGeneralAdmin($request, $sessionMode, $sessionBranchId);
-
-            return $next($request);
-        }
-
-        if ($user->isGlobalAccountant()) {
-            $this->resolveForGlobalAccountant($request, $sessionMode, $sessionBranchId);
+        if ($user->isGeneralAdmin() || $user->isGlobalAccountant()) {
+            $this->resolveForMultiBranchUser($request, $sessionMode, $sessionBranchId);
 
             return $next($request);
         }
@@ -71,16 +65,10 @@ final readonly class ResolveBranchContext
         return $next($request);
     }
 
-    private function resolveForGeneralAdmin(Request $request, mixed $sessionMode, mixed $sessionBranchId): void
+    private function resolveForMultiBranchUser(Request $request, mixed $sessionMode, mixed $sessionBranchId): void
     {
-        if ($sessionMode === BranchContextMode::GlobalOperational->value) {
-            $this->branchContext->setGlobalOperational();
-
-            return;
-        }
-
-        if ($sessionMode === BranchContextMode::GlobalFiscal->value) {
-            $this->branchContext->setGlobalFiscal();
+        if (in_array($sessionMode, [BranchContextMode::All->value, 'global_operational', 'global_fiscal'], true)) {
+            $this->branchContext->setAll();
 
             return;
         }
@@ -97,42 +85,10 @@ final readonly class ResolveBranchContext
                 return;
             }
 
-            // Selected branch was deactivated; clear stale selection and fall back safely.
             $request->session()->forget([self::SESSION_MODE_KEY, self::SESSION_BRANCH_ID_KEY]);
         }
 
-        $defaultBranch = Branch::query()
-            ->where('is_active', true)
-            ->orderByDesc('is_main')
-            ->orderBy('id')
-            ->first();
-
-        if ($defaultBranch instanceof Branch) {
-            $this->branchContext->setBranch($defaultBranch);
-
-            return;
-        }
-
-        $this->branchContext->setGlobalOperational();
-    }
-
-    private function resolveForGlobalAccountant(Request $request, mixed $sessionMode, mixed $sessionBranchId): void
-    {
-        if ($sessionMode === BranchContextMode::Branch->value && is_numeric($sessionBranchId)) {
-            $branch = Branch::query()
-                ->whereKey((int) $sessionBranchId)
-                ->where('is_active', true)
-                ->first();
-
-            if ($branch instanceof Branch) {
-                $this->branchContext->setBranch($branch);
-
-                return;
-            }
-
-            $request->session()->forget([self::SESSION_MODE_KEY, self::SESSION_BRANCH_ID_KEY]);
-        }
-
-        $this->branchContext->setGlobalFiscal();
+        // Default to "Todo" (consolidated view with full read/write for authorized roles).
+        $this->branchContext->setAll();
     }
 }

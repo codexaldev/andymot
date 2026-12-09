@@ -123,7 +123,7 @@ final class ServiceReminderController extends Controller
         return Inertia::render('reminders/index', [
             'reminders' => $paginator,
             'vehicles' => $vehicles,
-            'canManage' => $request->user()?->can('reminders.manage') && $this->branchContext->isBranchScoped(),
+            'canManage' => $request->user()?->can('reminders.manage') && $this->branchContext->isResolved(),
             'filters' => [
                 'status' => $status,
                 'overdue_only' => $overdueOnly,
@@ -146,7 +146,9 @@ final class ServiceReminderController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user();
-        $branchId = $this->branchContext->requireBranchId();
+        $branchId = $this->branchContext->isGlobal()
+            ? $serviceReminder->branch_id
+            : $this->branchContext->requireBranchId();
 
         $this->reminderService->markSent($actor, $serviceReminder, $branchId);
 
@@ -157,7 +159,9 @@ final class ServiceReminderController extends Controller
     {
         /** @var User $actor */
         $actor = $request->user();
-        $branchId = $this->branchContext->requireBranchId();
+        $branchId = $this->branchContext->isGlobal()
+            ? $serviceReminder->branch_id
+            : $this->branchContext->requireBranchId();
 
         $this->reminderService->dismiss($actor, $serviceReminder, $branchId);
 

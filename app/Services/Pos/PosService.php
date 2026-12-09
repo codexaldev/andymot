@@ -34,6 +34,7 @@ use App\Services\InventoryService;
 use App\Support\Branch\BranchContext;
 use App\Support\Math\DecimalCalculator;
 use Carbon\CarbonImmutable;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -267,6 +268,10 @@ final readonly class PosService
         $immediatePayments = (! $isQuote && is_array($data['payments'] ?? null))
             ? array_values($data['payments'])
             : [];
+
+        if ($immediatePayments !== [] && ($actor->isSeller() || ! $actor->can('payments.create'))) {
+            throw new AuthorizationException('El rol Vendedor solo emite la boleta o recibo pendiente de cobro; el cobro corresponde exclusivamente a Caja.');
+        }
 
         return DB::transaction(function () use (
             $actor,

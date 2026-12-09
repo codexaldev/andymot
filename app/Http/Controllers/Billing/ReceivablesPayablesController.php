@@ -139,7 +139,7 @@ final class ReceivablesPayablesController extends Controller
             ],
             'banks' => $this->activeBanks(),
             'yapeAccounts' => $this->activeYapeAccounts(),
-            'canRecordPayment' => $actor->can('payments.create') && $this->branchContext->isBranchScoped(),
+            'canRecordPayment' => $actor->can('payments.create') && $this->branchContext->isResolved(),
             'filters' => [
                 'search' => $search,
                 'overdue' => $onlyOverdue,
@@ -236,7 +236,7 @@ final class ReceivablesPayablesController extends Controller
             ],
             'banks' => $this->activeBanks(),
             'yapeAccounts' => $this->activeYapeAccounts(),
-            'canPaySupplier' => $actor->can('payables.pay') && $this->branchContext->isBranchScoped(),
+            'canPaySupplier' => $actor->can('payables.pay') && $this->branchContext->isResolved(),
             'filters' => [
                 'search' => $search,
                 'open' => $onlyOpen,

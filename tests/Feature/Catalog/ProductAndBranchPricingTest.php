@@ -259,17 +259,17 @@ test('CA-04-04: products require valid SUNAT physical unit code and IGV affectat
 
     $this->actingAs($admin)
         ->withSession([
-            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
             ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
         ])
         ->post('/products', [
-            'sku' => 'GLOBAL-BLOCKED',
-            'name' => 'Bloqueado en Global',
+            'sku' => 'GLOBAL-ALL-OK',
+            'name' => 'Creado en Todo',
             'origin' => ProductOrigin::Alternative->value,
             'sunat_unit_code' => SunatUnitCode::Niu->value,
             'tax_affectation' => TaxAffectation::Taxed->value,
             'base_sale_price' => '10.00',
             'cost_price' => '5.00',
         ])
-        ->assertForbidden();
+        ->assertRedirect('/products');
 });

@@ -92,7 +92,7 @@ final class PaymentCatalogController extends Controller
             'banks' => $banks,
             'yapeAccounts' => $yapeAccounts,
             'paymentTerms' => $paymentTerms,
-            'canManage' => $actor->can('manage', Bank::class) && $this->branchContext->isBranchScoped(),
+            'canManage' => $actor->can('manage', Bank::class) && $this->branchContext->isResolved(),
         ]);
     }
 

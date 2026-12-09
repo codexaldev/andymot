@@ -81,7 +81,7 @@ class HandleInertiaRequests extends Middleware
                     'view_purchases' => $user instanceof User && $user->can('purchases.view'),
                     'create_purchases' => $user instanceof User && $user->can('purchases.create'),
                     'view_service_orders' => $user instanceof User && $user->can('service_orders.view'),
-                    'create_service_orders' => $user instanceof User && $user->can('service_orders.create'),
+                    'create_service_orders' => $user instanceof User && $user->isMechanic() && $user->can('service_orders.create'),
                     'update_service_orders' => $user instanceof User && $user->can('service_orders.update'),
                     'transition_service_orders' => $user instanceof User && $user->can('service_orders.transition'),
                     'cancel_service_orders' => $user instanceof User && $user->can('service_orders.cancel'),
@@ -161,6 +161,7 @@ class HandleInertiaRequests extends Middleware
         return [
             'mode' => $this->branchContext->mode()->value,
             'is_global' => $this->branchContext->isGlobal(),
+            'default_branch_id' => $this->branchContext->defaultBranchId(),
             'current_branch' => $currentBranch instanceof Branch ? [
                 'id' => $currentBranch->id,
                 'code' => $currentBranch->code,
@@ -169,8 +170,8 @@ class HandleInertiaRequests extends Middleware
             ] : null,
             'available_branches' => $availableBranches,
             'can_switch' => $canSwitch,
-            'can_global_operational' => $user->isGeneralAdmin(),
-            'can_global_fiscal' => $user->isGeneralAdmin() || $user->isGlobalAccountant(),
+            'can_global_operational' => $canSwitch,
+            'can_global_fiscal' => $canSwitch,
         ];
     }
 }

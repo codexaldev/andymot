@@ -44,7 +44,7 @@ test('CA-06-03: 80 mm PDF uses dynamic company_settings and offline contingency 
     $client = Client::query()->findOrFail($vehicle->current_owner_id);
 
     $operator = User::factory()->create(['branch_id' => $branch->id, 'must_change_password' => false]);
-    $operator->assignRole(UserRole::Operator->value);
+    $operator->assignRole(UserRole::Mechanic->value);
 
     // Dynamically update company_settings (including logo) to verify zero hardcoded Andy Motors strings (R-ARCH-02)
     $company = CompanySetting::query()->firstOrFail();
@@ -176,7 +176,7 @@ test('CA-06-03: 80 mm PDF uses dynamic company_settings and offline contingency 
 test('mobile reception quick lookup and inline quick-client/quick-vehicle endpoints work end-to-end and Phase 06 seeder is idempotent', function (): void {
     $branch = Branch::query()->where('code', 'SUC-01')->firstOrFail();
     $operator = User::factory()->create(['branch_id' => $branch->id, 'must_change_password' => false]);
-    $operator->assignRole(UserRole::Operator->value);
+    $operator->assignRole(UserRole::Mechanic->value);
 
     // Quick lookup by plate and VIN
     $this->actingAs($operator)

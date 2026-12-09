@@ -6,9 +6,8 @@ namespace App\Enums;
 
 enum BranchContextMode: string
 {
+    case All = 'all';
     case Branch = 'branch';
-    case GlobalOperational = 'global_operational';
-    case GlobalFiscal = 'global_fiscal';
 
     /**
      * @return list<string>
@@ -23,6 +22,6 @@ enum BranchContextMode: string
 
     public function isGlobal(): bool
     {
-        return $this !== self::Branch;
+        return $this === self::All;
     }
 }

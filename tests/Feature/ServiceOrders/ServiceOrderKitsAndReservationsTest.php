@@ -468,23 +468,23 @@ test('Maintenance Kits CRUD respects RBAC, shared catalog access, and Global Ope
     expect($createdKit->refresh()->name)->toBe('Kit Aceite Rápido Torito Actualizado')
         ->and($createdKit->items()->count())->toBe(1);
 
-    // General Admin in Global Operational read-only view cannot create kits (403)
+    // General Admin in Todo ("all") mode can create kits
     $this->actingAs($admin)
         ->put(route('branch-context.update'), [
-            'mode' => BranchContextMode::GlobalOperational->value,
+            'mode' => BranchContextMode::All->value,
             'branch_id' => null,
         ])
         ->assertRedirect();
 
     $this->actingAs($admin)
         ->post('/maintenance-kits', [
-            'code' => 'KIT-GLOBAL-NO',
-            'name' => 'Bloqueado en modo global',
+            'code' => 'KIT-GLOBAL-OK',
+            'name' => 'Creado en modo Todo',
             'service_type' => ServiceOrderServiceType::Preventive->value,
             'estimated_minutes' => 30,
             'items' => [
                 ['item_type' => 'part_stock', 'product_id' => $oil->id, 'quantity' => '1'],
             ],
         ])
-        ->assertForbidden();
+        ->assertRedirect('/maintenance-kits');
 });

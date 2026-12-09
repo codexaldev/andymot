@@ -216,7 +216,7 @@ test('global operational view blocks vehicle creation, updates, and ownership tr
     $admin->assignRole(UserRole::GeneralAdmin->value);
 
     $globalSession = [
-        ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+        ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
         ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
     ];
 
@@ -226,8 +226,8 @@ test('global operational view blocks vehicle creation, updates, and ownership tr
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('vehicles/index')
-            ->where('canCreate', false)
-            ->where('canUpdate', false)
+            ->where('canCreate', true)
+            ->where('canUpdate', true)
         );
 
     $this->actingAs($admin)
@@ -237,14 +237,14 @@ test('global operational view blocks vehicle creation, updates, and ownership tr
             'model' => 'Torito RE 4T',
             'fuel_type' => FuelType::Gasoline->value,
         ])
-        ->assertForbidden();
+        ->assertRedirect('/vehicles');
 
     $this->actingAs($admin)
         ->withSession($globalSession)
         ->post("/vehicles/{$vehicle->id}/transfer-owner", [
             'new_owner_id' => $ownerTwo->id,
         ])
-        ->assertForbidden();
+        ->assertRedirect();
 });
 
 test('Phase 03 realistic Peruvian demo seeders are idempotent and populate 2 branches, mechanics, clients, and Bajaj mototaxis with and without plate', function (): void {

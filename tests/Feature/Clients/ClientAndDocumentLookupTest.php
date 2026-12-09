@@ -300,28 +300,28 @@ test('clients index renders cleanly and global operational view blocks operation
 
     $this->actingAs($admin)
         ->withSession([
-            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
             ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
         ])
         ->get('/clients')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('clients/index')
-            ->where('canCreate', false)
-            ->where('canUpdate', false)
+            ->where('canCreate', true)
+            ->where('canUpdate', true)
             ->where('canAnonymize', true)
             ->has('clients.data', 2)
         );
 
     $this->actingAs($admin)
         ->withSession([
-            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::GlobalOperational->value,
+            ResolveBranchContext::SESSION_MODE_KEY => BranchContextMode::All->value,
             ResolveBranchContext::SESSION_BRANCH_ID_KEY => null,
         ])
         ->post('/clients', [
             'document_type' => DocumentType::Dni->value,
             'document_number' => '44556677',
-            'full_name' => 'Bloqueado en Global',
+            'full_name' => 'Creado en Todo',
         ])
-        ->assertForbidden();
+        ->assertRedirect('/clients');
 });

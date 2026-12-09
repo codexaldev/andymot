@@ -79,7 +79,7 @@ test('CA-06-01: HTTP transitions enforce state machine, 1-click quote conversion
         'branch_id' => $branchA->id,
         'must_change_password' => false,
     ]);
-    $operator->assignRole(UserRole::Operator->value);
+    $operator->assignRole(UserRole::Mechanic->value);
 
     $manager = User::factory()->create([
         'branch_id' => $branchA->id,

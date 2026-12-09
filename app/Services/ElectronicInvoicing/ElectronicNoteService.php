@@ -64,7 +64,9 @@ final readonly class ElectronicNoteService
         array $data,
         ?int $explicitBranchId = null,
     ): Invoice {
-        $branchId = $explicitBranchId ?? $this->branchContext->requireBranchId();
+        $branchId = $explicitBranchId ?? ($this->branchContext->isGlobal()
+            ? $originInvoice->branch_id
+            : $this->branchContext->requireBranchId());
 
         if ($originInvoice->branch_id !== $branchId) {
             throw new AuthorizationException('No puedes emitir notas de crédito sobre comprobantes de otra sucursal.');
@@ -411,7 +413,9 @@ final readonly class ElectronicNoteService
         array $data,
         ?int $explicitBranchId = null,
     ): Invoice {
-        $branchId = $explicitBranchId ?? $this->branchContext->requireBranchId();
+        $branchId = $explicitBranchId ?? ($this->branchContext->isGlobal()
+            ? $originInvoice->branch_id
+            : $this->branchContext->requireBranchId());
 
         if ($originInvoice->branch_id !== $branchId) {
             throw new AuthorizationException('No puedes emitir notas de débito sobre comprobantes de otra sucursal.');

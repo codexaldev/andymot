@@ -82,7 +82,9 @@ final readonly class EmployeeService
      */
     public function update(Employee $employee, array $data): Employee
     {
-        $branchId = $this->branchContext->requireBranchId();
+        $branchId = $this->branchContext->isGlobal()
+            ? $employee->branch_id
+            : $this->branchContext->requireBranchId();
 
         if ($employee->branch_id !== $branchId) {
             abort(403, 'No puedes modificar personal perteneciente a otra sucursal.');

@@ -193,7 +193,7 @@ export default function Dashboard({
                         Período analizado: {metrics.filters.date_from} al{' '}
                         {metrics.filters.date_to}
                         {metrics.filters.is_global
-                            ? ' (Vista Global consolidada — solo lectura)'
+                            ? ' (Todo — todas las sucursales)'
                             : ''}
                     </p>
                 </div>

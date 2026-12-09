@@ -43,8 +43,9 @@ final class PosController extends Controller
             abort(403, 'No tienes permisos para acceder al Punto de Venta (POS).');
         }
 
-        $branchId = $this->branchContext->branchId();
-        $isBranchScoped = $this->branchContext->isBranchScoped();
+        $branchId = $this->branchContext->defaultBranchId();
+        $isBranchScoped = $this->branchContext->isResolved();
+        $canRecordImmediatePayment = $actor->can('payments.create') && ! $actor->isSeller();
 
         $initialProducts = $branchId !== null
             ? $this->posService->lookupProductsForBranch($branchId, '', 25)
@@ -128,6 +129,7 @@ final class PosController extends Controller
                 'register_code' => $openRegister->register_code,
             ] : null,
             'canSubmit' => $isBranchScoped,
+            'canRecordImmediatePayment' => $canRecordImmediatePayment,
             'maxDiscountPercent' => $this->calculator->roundTotal($actor->maxDiscountPercent()),
             'taxContext' => [
                 'tax_regime' => $company->tax_regime->value,
@@ -148,7 +150,8 @@ final class PosController extends Controller
             abort(403, 'No tienes permisos para buscar productos en el POS.');
         }
 
-        $branchId = $this->branchContext->branchId();
+        $requestedBranchId = is_numeric($request->query('branch_id')) ? (int) $request->query('branch_id') : null;
+        $branchId = $requestedBranchId ?? $this->branchContext->defaultBranchId();
         if ($branchId === null) {
             return response()->json(['data' => []]);
         }
@@ -165,7 +168,11 @@ final class PosController extends Controller
         /** @var User $actor */
         $actor = $request->user();
 
-        $invoice = $this->posService->createSaleOrQuote($actor, $request->validated());
+        $explicitBranchId = $this->branchContext->isGlobal() && $request->filled('branch_id')
+            ? $request->integer('branch_id')
+            : null;
+
+        $invoice = $this->posService->createSaleOrQuote($actor, $request->validated(), $explicitBranchId);
 
         return redirect()
             ->route('pos.index')

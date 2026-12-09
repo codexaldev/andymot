@@ -10,7 +10,8 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Rejects operational write methods (POST/PUT/PATCH/DELETE) when in Global View (R-BR-04 / CA-02-02).
+ * Ensures the request has a resolved branch context (either a specific branch or "Todo" mode).
+ * Both "Todo" and specific branch modes permit authorized operational writes.
  */
 final readonly class EnsureBranchOperationalWrite
 {
@@ -25,8 +26,8 @@ final readonly class EnsureBranchOperationalWrite
     {
         $isWriteMethod = in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true);
 
-        if ($isWriteMethod && ($this->branchContext->isGlobal() || ! $this->branchContext->isBranchScoped())) {
-            abort(403, 'No se permiten operaciones de escritura en Vista Global. Selecciona una sucursal activa.');
+        if ($isWriteMethod && ! $this->branchContext->isResolved()) {
+            abort(403, 'Debes contar con una sucursal o contexto activo para realizar esta operación.');
         }
 
         return $next($request);

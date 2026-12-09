@@ -9,6 +9,7 @@ use App\Http\Requests\Workshop\StoreVehicleRequest;
 use App\Http\Requests\Workshop\TransferVehicleOwnerRequest;
 use App\Http\Requests\Workshop\UpdateVehicleRequest;
 use App\Models\Client;
+use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleOwner;
@@ -80,8 +81,8 @@ final class VehicleController extends Controller
         return Inertia::render('vehicles/index', [
             'vehicles' => $paginator,
             'clients' => $clients,
-            'canCreate' => $actor->can('create', Vehicle::class) && $this->branchContext->isBranchScoped(),
-            'canUpdate' => $actor->can('vehicles.update') && $this->branchContext->isBranchScoped(),
+            'canCreate' => $actor->can('create', Vehicle::class) && $this->branchContext->isResolved(),
+            'canUpdate' => $actor->can('vehicles.update') && $this->branchContext->isResolved(),
             'filters' => [
                 'fuel_type' => is_string($filters['fuel_type']) ? $filters['fuel_type'] : '',
                 'without_plate' => $filters['without_plate'] === '1',
@@ -149,8 +150,8 @@ final class VehicleController extends Controller
                 'notes' => $item->notes ?? '',
             ])->values()->all(),
             'eligibleClients' => $eligibleClients,
-            'canTransferOwner' => $actor->can('transferOwner', $vehicle) && $this->branchContext->isBranchScoped(),
-            'canCreateServiceOrder' => $actor->can('service_orders.create') && $this->branchContext->isBranchScoped(),
+            'canTransferOwner' => $actor->can('transferOwner', $vehicle) && $this->branchContext->isResolved(),
+            'canCreateServiceOrder' => $actor->can('create', ServiceOrder::class) && $this->branchContext->isResolved(),
             'technicalHistory' => $this->serviceOrderService->technicalHistoryForVehicle(
                 vehicle: $vehicle,
                 actor: $actor,

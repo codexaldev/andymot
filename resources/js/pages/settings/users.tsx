@@ -255,8 +255,9 @@ export default function UsersSettings({
                                     {(
                                         [
                                             'general_admin',
-                                            'branch_manager',
-                                            'operator',
+                                            'seller',
+                                            'mechanic',
+                                            'cashier',
                                             'accountant',
                                         ] as UserRoleCode[]
                                     ).map((role) => (

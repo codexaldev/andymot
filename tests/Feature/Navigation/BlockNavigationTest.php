@@ -46,7 +46,6 @@ test('root redirects directly to /dashboard, intermediate /blocks views are remo
     $routes = [
         '/dashboard',
         '/service-orders',
-        '/service-orders/reception',
         '/services',
         '/maintenance-kits',
         '/reminders',

@@ -290,7 +290,9 @@ final readonly class PurchaseService
         string $reason,
         ?CarbonInterface $returnDate = null,
     ): StockMovement {
-        $branchId = $this->branchContext->requireBranchId();
+        $branchId = $this->branchContext->isGlobal()
+            ? $purchase->branch_id
+            : $this->branchContext->requireBranchId();
 
         if ($purchase->branch_id !== $branchId) {
             abort(403, 'No puedes registrar devoluciones sobre compras de otra sucursal.');
