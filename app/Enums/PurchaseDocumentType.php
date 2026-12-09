@@ -24,13 +24,13 @@ enum PurchaseDocumentType: string
     }
 
     /**
-     * Under Peruvian SUNAT rules, only Facturas (and Debit Notes linked to Facturas) support IGV tax credit,
-     * and only when the company regime discriminates IGV (not NRUS).
+     * Under Peruvian SUNAT rules, Facturas, Debit Notes, and Credit Notes linked to Facturas
+     * affect IGV tax credit when the company regime discriminates IGV (not NRUS).
      */
     public function supportsTaxCredit(): bool
     {
         return match ($this) {
-            self::Factura, self::DebitNote => true,
+            self::Factura, self::DebitNote, self::CreditNote => true,
             default => false,
         };
     }

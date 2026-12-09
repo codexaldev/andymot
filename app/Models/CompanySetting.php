@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Enums\CommissionAccrualMode;
 use App\Enums\CurrencyCode;
 use App\Enums\TaxRegime;
 use Database\Factories\CompanySettingFactory;
@@ -30,6 +31,9 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property string|null $website
  * @property string|null $receipt_footer
  * @property array<string, string>|null $whatsapp_templates
+ * @property CommissionAccrualMode $commission_accrual_mode
+ * @property int $stale_stock_alert_hours
+ * @property int $default_pdf_link_ttl_minutes
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -48,6 +52,9 @@ use Spatie\Activitylog\Traits\LogsActivity;
     'website',
     'receipt_footer',
     'whatsapp_templates',
+    'commission_accrual_mode',
+    'stale_stock_alert_hours',
+    'default_pdf_link_ttl_minutes',
 ])]
 class CompanySetting extends Model
 {
@@ -84,6 +91,9 @@ class CompanySetting extends Model
             'tax_regime' => TaxRegime::class,
             'currency_code' => CurrencyCode::class,
             'whatsapp_templates' => 'array',
+            'commission_accrual_mode' => CommissionAccrualMode::class,
+            'stale_stock_alert_hours' => 'integer',
+            'default_pdf_link_ttl_minutes' => 'integer',
         ];
     }
 
@@ -99,6 +109,7 @@ class CompanySetting extends Model
             'quote_ready' => 'Hola {cliente}, tu presupuesto para la orden N° {orden} ({placa}) está listo por un total referencial de {total}. Por favor confírmanos tu aprobación.',
             'order_ready' => 'Hola {cliente}, tu mototaxi {placa} (Orden N° {orden}) está lista para entrega en {empresa}. Total a cancelar: {total}.',
             'payment_receipt' => 'Hola {cliente}, registramos tu pago de {total} correspondiente a la orden N° {orden} en {empresa}. ¡Gracias por tu preferencia!',
+            'maintenance_reminder' => 'Hola {cliente}, te recordamos que tu mototaxi {placa} ya está próxima a su mantenimiento preventivo en {empresa}. ¡Te esperamos!',
         ];
     }
 }

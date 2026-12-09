@@ -80,6 +80,12 @@ final class RolesAndPermissionsSeeder extends Seeder
         'electronic_invoicing.resend',
         'electronic_invoicing.emit_notes',
         'electronic_invoicing.void',
+        'commissions.view',
+        'alerts.view',
+        'alerts.manage',
+        'reminders.view',
+        'reminders.manage',
+        'pdf_links.manage',
     ];
 
     public function run(): void
@@ -156,6 +162,12 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'electronic_invoicing.resend',
                 'electronic_invoicing.emit_notes',
                 'electronic_invoicing.void',
+                'commissions.view',
+                'alerts.view',
+                'alerts.manage',
+                'reminders.view',
+                'reminders.manage',
+                'pdf_links.manage',
             ],
             // Operator intentionally lacks costs.view, purchases.*, employees.manage, payments.void, payables.*, returns.create, and catalog/inventory write permissions (R-RBAC-03 / CA-04-01).
             UserRole::Operator->value => [
@@ -186,6 +198,10 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'cash_registers.open',
                 'cash_registers.manage_movements',
                 'cash_registers.close',
+                'alerts.view',
+                'reminders.view',
+                'reminders.manage',
+                'pdf_links.manage',
             ],
             UserRole::Accountant->value => [
                 'branches.switch',
@@ -209,6 +225,8 @@ final class RolesAndPermissionsSeeder extends Seeder
                 'receivables.view',
                 'payables.view',
                 'cash_registers.view',
+                'commissions.view',
+                'alerts.view',
             ],
         ];
 
