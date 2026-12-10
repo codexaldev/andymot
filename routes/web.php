@@ -294,6 +294,9 @@ Route::middleware(['auth', 'active', 'activity.timeout'])->group(function (): vo
             Route::post('/cash-registers/{cashRegister}/close', [CashRegisterController::class, 'close'])
                 ->middleware(['permission:cash_registers.close'])
                 ->name('cash-registers.close');
+            Route::post('/cash-registers/invoices/{invoice}/collect', [CashRegisterController::class, 'collectInvoice'])
+                ->middleware(['permission:payments.create'])
+                ->name('cash-registers.invoices.collect');
         });
 
         // Two-step CSV Importer (Preview -> Atomic All-or-Nothing Commit — Phase 08B — CA-08B-02)

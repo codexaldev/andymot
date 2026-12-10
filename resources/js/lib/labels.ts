@@ -80,6 +80,15 @@ export const ACTIVE_STATUS_LABELS: Record<'active' | 'inactive', string> = {
     inactive: 'Inactivo',
 };
 
+export const PRICE_TIER_LABELS: Record<
+    'normal' | 'preferential' | 'vip',
+    string
+> = {
+    normal: 'Normal',
+    preferential: 'Preferencial',
+    vip: 'VIP',
+};
+
 export const USER_ROLE_LABELS: Record<UserRoleCode, string> = {
     general_admin: 'Administrador',
     seller: 'Vendedor',

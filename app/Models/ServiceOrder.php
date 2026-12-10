@@ -46,6 +46,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property int $lock_version
  * @property CarbonInterface $received_at
  * @property CarbonInterface $recorded_at
+ * @property CarbonInterface|null $sent_to_sales_at
  * @property string|null $manual_ticket_number
  * @property bool $is_contingency
  * @property CarbonInterface|null $estimated_delivery_at
@@ -89,6 +90,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
     'lock_version',
     'received_at',
     'recorded_at',
+    'sent_to_sales_at',
     'manual_ticket_number',
     'is_contingency',
     'estimated_delivery_at',
@@ -130,6 +132,7 @@ class ServiceOrder extends BranchScopedModel
             'lock_version' => 'integer',
             'received_at' => 'datetime',
             'recorded_at' => 'datetime',
+            'sent_to_sales_at' => 'datetime',
             'is_contingency' => 'boolean',
             'estimated_delivery_at' => 'datetime',
             'delivered_at' => 'datetime',

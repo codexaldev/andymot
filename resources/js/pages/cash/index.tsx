@@ -3,10 +3,12 @@ import {
     AlertTriangle,
     ArrowDownCircle,
     ArrowUpCircle,
+    Banknote,
     CheckCircle2,
     Lock,
     LockOpen,
     PlusCircle,
+    Receipt,
     Vault,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
@@ -46,6 +48,8 @@ import { formatMoney, subtractTotals } from '@/lib/decimal';
 import {
     CASH_MOVEMENT_TYPE_LABELS,
     CASH_REGISTER_STATUS_LABELS,
+    PAYMENT_METHOD_LABELS,
+    PRICE_TIER_LABELS,
 } from '@/lib/labels';
 import {
     close as cashRegisterClose,
@@ -56,8 +60,56 @@ import type {
     CashMovementRow,
     CashRegisterHistoryRow,
     OpenCashRegisterDetail,
+    PaymentMethodCode,
+    PriceTierCode,
     SharedPageProps,
 } from '@/types';
+
+type PendingInvoiceRow = {
+    id: number;
+    branch_id: number;
+    branch_code: string;
+    branch_name: string;
+    full_number: string;
+    document_type: string;
+    price_tier: PriceTierCode;
+    client_name: string;
+    vehicle_plate: string | null;
+    issued_by_name: string;
+    issued_at: string;
+    total: string;
+    paid_amount: string;
+    balance_due: string;
+    items: Array<{
+        id: number;
+        code: string;
+        description: string;
+        quantity: string;
+        unit_price: string;
+        line_total: string;
+    }>;
+};
+
+type SimpleBankOption = {
+    id: number;
+    code: string;
+    short_name: string;
+};
+
+type SimpleYapeOption = {
+    id: number;
+    provider: string;
+    alias: string;
+    phone_number: string;
+};
+
+const COLLECT_METHODS: readonly PaymentMethodCode[] = [
+    'cash',
+    'yape',
+    'plin',
+    'bank_transfer',
+    'card',
+];
 
 type PaginatedHistory = {
     data: CashRegisterHistoryRow[];
@@ -70,6 +122,10 @@ type PaginatedHistory = {
 
 type CashRegisterPageProps = {
     isGlobalReadOnly: boolean;
+    canCollect: boolean;
+    pendingInvoices: PendingInvoiceRow[];
+    banks: SimpleBankOption[];
+    yapeAccounts: SimpleYapeOption[];
     openRegister: OpenCashRegisterDetail | null;
     activeMovements: CashMovementRow[];
     history: PaginatedHistory;
@@ -77,6 +133,10 @@ type CashRegisterPageProps = {
 
 export default function CashRegistersPage({
     isGlobalReadOnly,
+    canCollect,
+    pendingInvoices,
+    banks,
+    yapeAccounts,
     openRegister,
     activeMovements,
     history,
@@ -93,6 +153,22 @@ export default function CashRegistersPage({
     const [openDialog, setOpenDialog] = useState(false);
     const [movementDialog, setMovementDialog] = useState(false);
     const [closeDialog, setCloseDialog] = useState(false);
+    const [collectingInvoice, setCollectingInvoice] =
+        useState<PendingInvoiceRow | null>(null);
+
+    const collectForm = useForm<{
+        payment_method: PaymentMethodCode;
+        bank_id: string;
+        yape_account_id: string;
+        reference_number: string;
+        notes: string;
+    }>({
+        payment_method: 'cash',
+        bank_id: banks[0] ? String(banks[0].id) : '',
+        yape_account_id: yapeAccounts[0] ? String(yapeAccounts[0].id) : '',
+        reference_number: '',
+        notes: '',
+    });
 
     const openForm = useForm({
         branch_id: defaultBranchId,
@@ -177,11 +253,161 @@ export default function CashRegistersPage({
         setCloseDialog(true);
     }
 
+    function openCollectDialog(inv: PendingInvoiceRow): void {
+        setCollectingInvoice(inv);
+        collectForm.setData({
+            payment_method: 'cash',
+            bank_id: banks[0] ? String(banks[0].id) : '',
+            yape_account_id: yapeAccounts[0] ? String(yapeAccounts[0].id) : '',
+            reference_number: '',
+            notes: '',
+        });
+        collectForm.clearErrors();
+    }
+
+    function handleCollectSubmit(event: FormEvent): void {
+        event.preventDefault();
+        if (!collectingInvoice) {
+            return;
+        }
+
+        collectForm.transform((data) => ({
+            payment_method: data.payment_method,
+            bank_id:
+                data.payment_method === 'bank_transfer' && data.bank_id !== ''
+                    ? Number(data.bank_id)
+                    : null,
+            yape_account_id:
+                (data.payment_method === 'yape' ||
+                    data.payment_method === 'plin') &&
+                data.yape_account_id !== ''
+                    ? Number(data.yape_account_id)
+                    : null,
+            reference_number:
+                data.reference_number.trim() === ''
+                    ? null
+                    : data.reference_number.trim(),
+            notes: data.notes.trim() === '' ? null : data.notes.trim(),
+        }));
+
+        collectForm.post(
+            `/cash-registers/invoices/${collectingInvoice.id}/collect`,
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setCollectingInvoice(null);
+                },
+            },
+        );
+    }
+
     return (
         <AppLayout
-            title="Caja chica"
-            subtitle="Control de apertura, cobros en efectivo, ingresos/egresos manuales con sustento y arqueo al cierre por sucursal"
+            title="Caja"
+            subtitle="Bandeja de boletas pendientes de pago enviadas desde Venta, cobro exclusivo y control de caja chica"
         >
+            {/* Pending receipts inbox from Venta */}
+            <Card className="border-primary/30">
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2 text-base">
+                        <Receipt className="size-5 text-primary" />
+                        Boletas pendientes de pago ({pendingInvoices.length})
+                    </CardTitle>
+                    <CardDescription>
+                        Boletas emitidas desde el módulo Venta listas para
+                        cobrar y cerrar en Caja (precios bloqueados, sin IGV).
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    {pendingInvoices.length === 0 ? (
+                        <p className="py-6 text-center text-sm text-muted-foreground">
+                            No hay boletas pendientes de pago en este momento.
+                        </p>
+                    ) : (
+                        <div className="overflow-x-auto rounded-lg border">
+                            <table className="w-full text-left text-sm">
+                                <thead className="border-b bg-muted/50 text-xs text-muted-foreground uppercase">
+                                    <tr>
+                                        <th className="px-4 py-3">N° Boleta</th>
+                                        <th className="px-4 py-3">
+                                            Cliente / Vehículo
+                                        </th>
+                                        <th className="px-4 py-3">Tarifa</th>
+                                        <th className="px-4 py-3">
+                                            Emitida por
+                                        </th>
+                                        <th className="px-4 py-3 text-right">
+                                            Total a cobrar
+                                        </th>
+                                        <th className="px-4 py-3 text-right">
+                                            Acción
+                                        </th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y">
+                                    {pendingInvoices.map((inv) => (
+                                        <tr key={inv.id}>
+                                            <td className="px-4 py-3">
+                                                <p className="font-mono font-semibold text-foreground">
+                                                    #{inv.full_number}
+                                                </p>
+                                                <p className="text-[11px] text-muted-foreground">
+                                                    {inv.branch_code} ·{' '}
+                                                    {inv.issued_at}
+                                                </p>
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <p className="font-medium">
+                                                    {inv.client_name}
+                                                </p>
+                                                {inv.vehicle_plate && (
+                                                    <Badge variant="outline">
+                                                        {inv.vehicle_plate}
+                                                    </Badge>
+                                                )}
+                                            </td>
+                                            <td className="px-4 py-3">
+                                                <Badge variant="secondary">
+                                                    {
+                                                        PRICE_TIER_LABELS[
+                                                            inv.price_tier
+                                                        ]
+                                                    }
+                                                </Badge>
+                                            </td>
+                                            <td className="px-4 py-3 text-xs text-muted-foreground">
+                                                {inv.issued_by_name}
+                                            </td>
+                                            <td className="px-4 py-3 text-right font-mono text-sm font-bold text-primary">
+                                                {formatMoney(
+                                                    inv.balance_due,
+                                                    symbol,
+                                                )}
+                                            </td>
+                                            <td className="px-4 py-3 text-right">
+                                                {canCollect && (
+                                                    <Button
+                                                        type="button"
+                                                        size="sm"
+                                                        onClick={() =>
+                                                            openCollectDialog(
+                                                                inv,
+                                                            )
+                                                        }
+                                                    >
+                                                        <Banknote className="size-4" />
+                                                        Cobrar boleta
+                                                    </Button>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </CardContent>
+            </Card>
             {/* Active Register Banner / Summary */}
             {openRegister && openRegister.summary ? (
                 <div className="space-y-4">
@@ -1006,6 +1232,188 @@ export default function CashRegistersPage({
                                 disabled={closeForm.processing}
                             >
                                 Confirmar cierre de caja
+                            </Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
+            {/* Exclusive Collection Dialog for Pending Receipts */}
+            <Dialog
+                open={collectingInvoice !== null}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        setCollectingInvoice(null);
+                    }
+                }}
+            >
+                <DialogContent className="max-w-lg">
+                    <form onSubmit={handleCollectSubmit} className="space-y-4">
+                        <DialogHeader>
+                            <DialogTitle>
+                                Cobrar Boleta #{collectingInvoice?.full_number}
+                            </DialogTitle>
+                            <DialogDescription>
+                                Cliente: {collectingInvoice?.client_name} ·
+                                Tarifa{' '}
+                                {collectingInvoice
+                                    ? PRICE_TIER_LABELS[
+                                          collectingInvoice.price_tier
+                                      ]
+                                    : ''}
+                                . Los precios están bloqueados y sin IGV.
+                            </DialogDescription>
+                        </DialogHeader>
+
+                        {collectingInvoice && (
+                            <div className="space-y-2 rounded-lg border bg-muted/20 p-3 text-xs">
+                                {collectingInvoice.items.map((item) => (
+                                    <div
+                                        key={item.id}
+                                        className="flex justify-between gap-2"
+                                    >
+                                        <span className="truncate">
+                                            {item.quantity} × {item.description}
+                                        </span>
+                                        <span className="font-mono font-medium">
+                                            {formatMoney(
+                                                item.line_total,
+                                                symbol,
+                                            )}
+                                        </span>
+                                    </div>
+                                ))}
+                                <div className="flex justify-between border-t pt-2 text-sm font-bold">
+                                    <span>
+                                        Monto final a cobrar (bloqueado)
+                                    </span>
+                                    <span className="font-mono text-primary">
+                                        {formatMoney(
+                                            collectingInvoice.balance_due,
+                                            symbol,
+                                        )}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="space-y-2">
+                            <Label htmlFor="col_method">Medio de pago</Label>
+                            <Select
+                                value={collectForm.data.payment_method}
+                                onValueChange={(v) =>
+                                    collectForm.setData(
+                                        'payment_method',
+                                        v as PaymentMethodCode,
+                                    )
+                                }
+                            >
+                                <SelectTrigger id="col_method">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {COLLECT_METHODS.map((m) => (
+                                        <SelectItem key={m} value={m}>
+                                            {PAYMENT_METHOD_LABELS[m]}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                            <InputError
+                                message={collectForm.errors.payment_method}
+                            />
+                        </div>
+
+                        {collectForm.data.payment_method ===
+                            'bank_transfer' && (
+                            <div className="space-y-2">
+                                <Label htmlFor="col_bank">Banco</Label>
+                                <Select
+                                    value={collectForm.data.bank_id}
+                                    onValueChange={(v) =>
+                                        collectForm.setData('bank_id', v)
+                                    }
+                                >
+                                    <SelectTrigger id="col_bank">
+                                        <SelectValue placeholder="Seleccionar banco..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {banks.map((b) => (
+                                            <SelectItem
+                                                key={b.id}
+                                                value={String(b.id)}
+                                            >
+                                                {b.short_name} ({b.code})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
+
+                        {(collectForm.data.payment_method === 'yape' ||
+                            collectForm.data.payment_method === 'plin') && (
+                            <div className="space-y-2">
+                                <Label htmlFor="col_yape">
+                                    Cuenta Yape / Plin
+                                </Label>
+                                <Select
+                                    value={collectForm.data.yape_account_id}
+                                    onValueChange={(v) =>
+                                        collectForm.setData(
+                                            'yape_account_id',
+                                            v,
+                                        )
+                                    }
+                                >
+                                    <SelectTrigger id="col_yape">
+                                        <SelectValue placeholder="Seleccionar cuenta..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {yapeAccounts.map((a) => (
+                                            <SelectItem
+                                                key={a.id}
+                                                value={String(a.id)}
+                                            >
+                                                {a.alias} ({a.phone_number})
+                                            </SelectItem>
+                                        ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+                        )}
+
+                        {collectForm.data.payment_method !== 'cash' && (
+                            <div className="space-y-2">
+                                <Label htmlFor="col_ref">
+                                    N° de operación / referencia (opcional)
+                                </Label>
+                                <Input
+                                    id="col_ref"
+                                    value={collectForm.data.reference_number}
+                                    onChange={(e) =>
+                                        collectForm.setData(
+                                            'reference_number',
+                                            e.target.value,
+                                        )
+                                    }
+                                    placeholder="Ej.: OP-123456"
+                                />
+                            </div>
+                        )}
+
+                        <DialogFooter>
+                            <DialogClose asChild>
+                                <Button type="button" variant="outline">
+                                    Cancelar
+                                </Button>
+                            </DialogClose>
+                            <Button
+                                type="submit"
+                                disabled={collectForm.processing}
+                            >
+                                {collectForm.processing
+                                    ? 'Cobrando...'
+                                    : 'Confirmar cobro y cerrar boleta'}
                             </Button>
                         </DialogFooter>
                     </form>

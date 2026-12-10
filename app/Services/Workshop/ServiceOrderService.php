@@ -285,6 +285,7 @@ final readonly class ServiceOrderService
                 'lock_version' => 1,
                 'received_at' => $receivedAt,
                 'recorded_at' => $recordedAt,
+                'sent_to_sales_at' => $recordedAt,
                 'manual_ticket_number' => $manualTicketNumber,
                 'is_contingency' => $isContingency,
                 'estimated_delivery_at' => $estimatedDeliveryAt,

@@ -12,6 +12,7 @@ use App\Enums\InvoiceOrigin;
 use App\Enums\InvoicePaymentStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentCondition;
+use App\Enums\PriceTier;
 use App\Enums\TaxRegime;
 use App\Exceptions\InvoiceException;
 use Carbon\CarbonInterface;
@@ -56,6 +57,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
  * @property CarbonInterface|null $due_date
  * @property TaxRegime $tax_regime_snapshot
  * @property CurrencyCode $currency_code
+ * @property PriceTier $price_tier
  * @property string $exchange_rate
  * @property string $tax_rate_percent
  * @property string $taxable_amount
@@ -115,6 +117,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
     'due_date',
     'tax_regime_snapshot',
     'currency_code',
+    'price_tier',
     'exchange_rate',
     'tax_rate_percent',
     'taxable_amount',
@@ -211,6 +214,7 @@ class Invoice extends BranchScopedModel
             'due_date' => 'date',
             'tax_regime_snapshot' => TaxRegime::class,
             'currency_code' => CurrencyCode::class,
+            'price_tier' => PriceTier::class,
             'exchange_rate' => 'decimal:4',
             'tax_rate_percent' => 'decimal:4',
             'taxable_amount' => 'decimal:2',

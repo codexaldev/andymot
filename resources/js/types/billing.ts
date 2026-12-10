@@ -163,6 +163,8 @@ export type PaymentTermOption = {
     is_default: boolean;
 };
 
+export type PriceTierCode = 'normal' | 'preferential' | 'vip';
+
 export type PosProductOption = {
     id: number;
     sku: string;
@@ -172,6 +174,9 @@ export type PosProductOption = {
     tax_affectation: TaxAffectationCode;
     is_fractional: boolean;
     effective_price: string;
+    base_sale_price: string;
+    preferential_sale_price: string;
+    vip_sale_price: string;
     available_stock: string;
     physical_stock: string;
     exact_barcode_match: boolean;

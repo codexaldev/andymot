@@ -11,6 +11,7 @@ use App\Enums\InvoiceOrigin;
 use App\Enums\InvoicePaymentStatus;
 use App\Enums\InvoiceStatus;
 use App\Enums\PaymentCondition;
+use App\Enums\PriceTier;
 use App\Enums\ServiceOrderItemType;
 use App\Enums\TaxAffectation;
 use App\Exceptions\InventoryException;
@@ -21,11 +22,10 @@ use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\PaymentTerm;
 use App\Models\Product;
-use App\Models\TaxRate;
+use App\Models\ServiceOrder;
 use App\Models\User;
+use App\Services\Audit\OperationalAuditService;
 use App\Services\AuditLogger;
-use App\Services\Billing\PaymentService;
-use App\Services\CatalogPriceResolver;
 use App\Services\CompanySettingsService;
 use App\Services\DocumentNumberGenerator;
 use App\Services\ElectronicInvoicing\ElectronicDispatchService;
@@ -46,15 +46,14 @@ final readonly class PosService
 {
     public function __construct(
         private BranchContext $branchContext,
-        private CatalogPriceResolver $priceResolver,
         private InventoryService $inventoryService,
         private DocumentNumberGenerator $documentNumberGenerator,
         private CompanySettingsService $companySettingsService,
-        private PaymentService $paymentService,
         private TaxDocumentCalculator $taxCalculator,
         private ElectronicDispatchService $electronicDispatchService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
+        private OperationalAuditService $operationalAuditService,
     ) {}
 
     /**
@@ -69,6 +68,9 @@ final readonly class PosService
      *     tax_affectation: string,
      *     is_fractional: bool,
      *     effective_price: string,
+     *     base_sale_price: string,
+     *     preferential_sale_price: string,
+     *     vip_sale_price: string,
      *     available_stock: string,
      *     physical_stock: string,
      *     exact_barcode_match: bool
@@ -110,7 +112,7 @@ final readonly class PosService
             ->keyBy('product_id');
 
         return array_values(
-            $products->map(function (Product $product) use ($branchId, $stocks, $clean): array {
+            $products->map(function (Product $product) use ($stocks, $clean): array {
                 $stock = $stocks->get($product->id);
                 $isExact = $clean !== '' && ($product->barcode === $clean || strcasecmp($product->sku, $clean) === 0);
 
@@ -122,7 +124,10 @@ final readonly class PosService
                     'sunat_unit_code' => $product->sunat_unit_code->value,
                     'tax_affectation' => $product->tax_affectation->value,
                     'is_fractional' => $product->is_fractional,
-                    'effective_price' => $this->priceResolver->resolveProductPrice($product, $branchId)['effective_price'],
+                    'effective_price' => $this->calculator->roundUnit($product->base_sale_price),
+                    'base_sale_price' => $this->calculator->roundUnit($product->base_sale_price),
+                    'preferential_sale_price' => $this->calculator->roundUnit($product->preferential_sale_price),
+                    'vip_sale_price' => $this->calculator->roundUnit($product->vip_sale_price),
                     'available_stock' => $stock instanceof BranchStock ? $stock->available_stock : '0.0000',
                     'physical_stock' => $stock instanceof BranchStock ? $stock->physical_stock : '0.0000',
                     'exact_barcode_match' => $isExact,
@@ -261,16 +266,22 @@ final readonly class PosService
         $dueDate = $this->resolveDueDate($paymentCondition, $paymentTermId, $data['due_date'] ?? null);
 
         $company = $this->companySettingsService->getSetting();
-        $discriminatesIgv = $company->tax_regime->discriminatesIgv();
-        $defaultIgvRate = $this->resolveDefaultIgvRate();
+        // Stage 1/2: Zero IGV across all sales — operate exclusively with direct final totals.
+        $discriminatesIgv = false;
+        $defaultIgvRate = '0.0000';
         $now = now();
+
+        $priceTier = PriceTier::from((string) ($data['price_tier'] ?? PriceTier::Normal->value));
+        $serviceOrderId = isset($data['service_order_id']) && is_numeric($data['service_order_id']) && (int) $data['service_order_id'] > 0
+            ? (int) $data['service_order_id']
+            : null;
 
         $immediatePayments = (! $isQuote && is_array($data['payments'] ?? null))
             ? array_values($data['payments'])
             : [];
 
-        if ($immediatePayments !== [] && ($actor->isSeller() || ! $actor->can('payments.create'))) {
-            throw new AuthorizationException('El rol Vendedor solo emite la boleta o recibo pendiente de cobro; el cobro corresponde exclusivamente a Caja.');
+        if ($immediatePayments !== []) {
+            throw new AuthorizationException('El módulo Venta solo genera boletas en estado Pendiente de pago; el cobro corresponde exclusivamente a Caja.');
         }
 
         return DB::transaction(function () use (
@@ -290,7 +301,8 @@ final readonly class PosService
             $discriminatesIgv,
             $defaultIgvRate,
             $now,
-            $immediatePayments,
+            $priceTier,
+            $serviceOrderId,
             $data,
         ): Invoice {
             if ($cleanIdempotencyKey !== null) {
@@ -332,7 +344,11 @@ final readonly class PosService
                     ]);
                 }
 
-                $unitPrice = $this->priceResolver->resolveProductPrice($product, $branchId)['effective_price'];
+                $unitPrice = match ($priceTier) {
+                    PriceTier::Normal => $this->calculator->roundUnit($product->base_sale_price),
+                    PriceTier::Preferential => $this->calculator->roundUnit($product->preferential_sale_price),
+                    PriceTier::Vip => $this->calculator->roundUnit($product->vip_sale_price),
+                };
                 $gross = $this->calculator->multiply($line['quantity'], $unitPrice, DecimalCalculator::SCALE_TOTAL);
                 $discountAmount = $this->calculator->percentage($gross, $line['discount_percent'], DecimalCalculator::SCALE_TOTAL);
                 $lineTotal = $this->calculator->subtract($gross, $discountAmount, DecimalCalculator::SCALE_TOTAL);
@@ -421,9 +437,7 @@ final readonly class PosService
                     igvRatePercent: $defaultIgvRate,
                 );
 
-                if ($discriminatesIgv && $product->tax_affectation === TaxAffectation::Taxed && $this->calculator->isPositive($lineTotal)) {
-                    $taxableParts[] = $breakdown['line_subtotal'];
-                } elseif ($product->tax_affectation === TaxAffectation::Exempt) {
+                if ($product->tax_affectation === TaxAffectation::Exempt) {
                     $exemptParts[] = $breakdown['line_subtotal'];
                 } else {
                     $unaffectedParts[] = $breakdown['line_subtotal'];
@@ -466,9 +480,38 @@ final readonly class PosService
             $total = $this->calculator->sum($totalParts, DecimalCalculator::SCALE_TOTAL);
             $internalCostTotal = $this->calculator->sum($internalCostParts, DecimalCalculator::SCALE_TOTAL);
 
+            $linkedServiceOrderId = null;
+            if ($serviceOrderId !== null) {
+                $linkedOrder = ServiceOrder::query()
+                    ->withoutBranchScope()
+                    ->whereKey($serviceOrderId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $linkedOrder instanceof ServiceOrder || $linkedOrder->branch_id !== $branchId) {
+                    throw ValidationException::withMessages([
+                        'service_order_id' => 'La recepción seleccionada no pertenece a la sucursal de emisión.',
+                    ]);
+                }
+
+                $alreadyInvoiced = Invoice::query()
+                    ->withoutBranchScope()
+                    ->where('service_order_id', $linkedOrder->id)
+                    ->where('status', '!=', InvoiceStatus::Cancelled->value)
+                    ->exists();
+
+                if ($alreadyInvoiced) {
+                    throw ValidationException::withMessages([
+                        'service_order_id' => 'Esta recepción ya cuenta con una boleta generada.',
+                    ]);
+                }
+
+                $linkedServiceOrderId = $linkedOrder->id;
+            }
+
             $invoice = Invoice::query()->create([
                 'branch_id' => $branchId,
-                'service_order_id' => null,
+                'service_order_id' => $linkedServiceOrderId,
                 'origin' => InvoiceOrigin::Pos,
                 'document_series_id' => $generated->documentSeriesId,
                 'document_type' => $documentType,
@@ -489,8 +532,9 @@ final readonly class PosService
                 'due_date' => $dueDate,
                 'tax_regime_snapshot' => $company->tax_regime,
                 'currency_code' => CurrencyCode::Pen,
+                'price_tier' => $priceTier,
                 'exchange_rate' => '1.0000',
-                'tax_rate_percent' => $discriminatesIgv ? $defaultIgvRate : '0.0000',
+                'tax_rate_percent' => '0.0000',
                 'taxable_amount' => $this->calculator->sum($taxableParts, DecimalCalculator::SCALE_TOTAL),
                 'exempt_amount' => $this->calculator->sum($exemptParts, DecimalCalculator::SCALE_TOTAL),
                 'unaffected_amount' => $this->calculator->sum($unaffectedParts, DecimalCalculator::SCALE_TOTAL),
@@ -519,38 +563,14 @@ final readonly class PosService
                 $this->electronicDispatchService->registerPendingAndQueue($invoice);
             }
 
-            // Record any immediate payments & allocations inside the same transaction (without mutating invoice).
-            foreach ($immediatePayments as $paymentRow) {
-                if (! is_array($paymentRow)) {
-                    continue;
-                }
-
-                $amount = $this->calculator->roundTotal((string) ($paymentRow['amount'] ?? '0'));
-                if (! $this->calculator->isPositive($amount)) {
-                    continue;
-                }
-
-                $this->paymentService->recordCustomerPayment(
+            if (! $isQuote) {
+                $this->operationalAuditService->record(
                     actor: $actor,
-                    data: [
-                        'client_id' => $buyer['client_id'],
-                        'payment_method' => $paymentRow['payment_method'] ?? 'cash',
-                        'bank_id' => $paymentRow['bank_id'] ?? null,
-                        'yape_account_id' => $paymentRow['yape_account_id'] ?? null,
-                        'currency_code' => $paymentRow['currency_code'] ?? CurrencyCode::Pen->value,
-                        'exchange_rate' => $paymentRow['exchange_rate'] ?? '1.0000',
-                        'amount' => $amount,
-                        'reference_number' => $paymentRow['reference_number'] ?? null,
-                        'paid_at' => $now->toDateTimeString(),
-                        'notes' => "Cobro inmediato POS {$invoice->full_number}",
-                        'allocations' => [
-                            [
-                                'invoice_id' => $invoice->id,
-                                'amount' => $amount,
-                            ],
-                        ],
-                    ],
-                    explicitBranchId: $branchId,
+                    action: 'invoice_generated',
+                    documentNumber: $invoice->full_number,
+                    description: "Generó Boleta #{$invoice->full_number}",
+                    branchId: $branchId,
+                    occurredAt: $now,
                 );
             }
 
@@ -558,8 +578,8 @@ final readonly class PosService
                 logName: 'pos',
                 event: $isQuote ? 'pos_quote_created' : 'pos_sale_created',
                 description: $isQuote
-                    ? "Cotización POS {$invoice->full_number} registrada por S/ {$invoice->total}."
-                    : "Venta POS {$invoice->full_number} emitida por S/ {$invoice->total} con salida de Kardex.",
+                    ? "Cotización {$invoice->full_number} registrada por S/ {$invoice->total}."
+                    : "Boleta {$invoice->full_number} emitida (Pendiente de pago) por S/ {$invoice->total}.",
                 subject: $invoice,
                 causer: $actor,
                 properties: [
@@ -600,19 +620,5 @@ final readonly class PosService
         return CarbonImmutable::now((string) config('app.timezone', 'America/Lima'))
             ->addDays($days)
             ->toDateString();
-    }
-
-    private function resolveDefaultIgvRate(): string
-    {
-        $rate = TaxRate::query()
-            ->where('is_default', true)
-            ->where('is_active', true)
-            ->first();
-
-        if ($rate instanceof TaxRate) {
-            return $this->calculator->roundUnit($rate->rate);
-        }
-
-        return '18.0000';
     }
 }

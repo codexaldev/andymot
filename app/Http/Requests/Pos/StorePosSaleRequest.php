@@ -8,6 +8,7 @@ use App\Enums\CurrencyCode;
 use App\Enums\DocumentSeriesType;
 use App\Enums\PaymentCondition;
 use App\Enums\PaymentMethod;
+use App\Enums\PriceTier;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,6 +25,7 @@ final class StorePosSaleRequest extends FormRequest
 
         $this->merge([
             'client_id' => $clientId === '' || $clientId === 'generic' ? null : $clientId,
+            'service_order_id' => $this->input('service_order_id') === '' ? null : $this->input('service_order_id'),
             'payment_term_id' => $this->input('payment_term_id') === '' ? null : $this->input('payment_term_id'),
             'due_date' => $this->input('due_date') === '' ? null : $this->input('due_date'),
         ]);
@@ -36,6 +38,8 @@ final class StorePosSaleRequest extends FormRequest
     {
         return [
             'branch_id' => ['nullable', 'integer', Rule::exists('branches', 'id')],
+            'service_order_id' => ['nullable', 'integer', Rule::exists('service_orders', 'id')],
+            'price_tier' => ['sometimes', 'string', Rule::enum(PriceTier::class)],
             'document_type' => [
                 'required',
                 'string',

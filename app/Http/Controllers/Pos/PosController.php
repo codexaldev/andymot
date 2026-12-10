@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Pos;
 
+use App\Enums\InvoiceStatus;
+use App\Enums\ServiceOrderItemType;
+use App\Enums\ServiceOrderStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Pos\StorePosSaleRequest;
 use App\Models\Bank;
 use App\Models\CashRegister;
 use App\Models\Client;
+use App\Models\MaintenanceKit;
+use App\Models\MaintenanceKitItem;
 use App\Models\PaymentTerm;
-use App\Models\TaxRate;
+use App\Models\ServiceOrder;
 use App\Models\User;
 use App\Models\YapeAccount;
 use App\Services\Cash\CashRegisterService;
@@ -45,7 +50,77 @@ final class PosController extends Controller
 
         $branchId = $this->branchContext->defaultBranchId();
         $isBranchScoped = $this->branchContext->isResolved();
-        $canRecordImmediatePayment = $actor->can('payments.create') && ! $actor->isSeller();
+        $canRecordImmediatePayment = false;
+        $timezone = (string) config('app.timezone', 'America/Lima');
+
+        $pendingReceptionsQuery = ServiceOrder::query()
+            ->with(['branch:id,code,name', 'client:id,full_name,document_number', 'vehicle:id,plate,brand,model'])
+            ->whereNotNull('sent_to_sales_at')
+            ->whereNotIn('status', [
+                ServiceOrderStatus::Cancelled->value,
+                ServiceOrderStatus::Rejected->value,
+                ServiceOrderStatus::Delivered->value,
+            ])
+            ->whereDoesntHave('invoices', static function ($q): void {
+                $q->withoutBranchScope()->where('status', '!=', InvoiceStatus::Cancelled->value);
+            })
+            ->orderByDesc('sent_to_sales_at')
+            ->limit(30);
+
+        $pendingReceptions = $pendingReceptionsQuery->get()->map(static fn (ServiceOrder $order): array => [
+            'id' => $order->id,
+            'order_code' => $order->order_code,
+            'branch_id' => $order->branch_id,
+            'branch_code' => $order->branch->code,
+            'branch_name' => $order->branch->name,
+            'client_id' => $order->client_id,
+            'client_name' => $order->client->full_name,
+            'vehicle_plate' => $order->vehicle->plate ?: 'Sin placa',
+            'vehicle_label' => trim($order->vehicle->brand.' '.$order->vehicle->model),
+            'reported_issue' => $order->reported_issue,
+            'received_at' => $order->received_at->copy()->timezone($timezone)->format('d/m/Y H:i'),
+        ])->values()->all();
+
+        $maintenanceKits = MaintenanceKit::query()
+            ->where('is_active', true)
+            ->with(['items' => static function ($q): void {
+                $q->where('item_type', ServiceOrderItemType::PartStock->value)
+                    ->whereNotNull('product_id')
+                    ->with('product:id,sku,barcode,name,sunat_unit_code,tax_affectation,is_fractional,base_sale_price,preferential_sale_price,vip_sale_price,is_active');
+            }])
+            ->orderBy('name')
+            ->get()
+            ->map(function (MaintenanceKit $kit): array {
+                $kitItems = $kit->items
+                    ->filter(static fn (MaintenanceKitItem $item): bool => $item->product !== null && $item->product->is_active)
+                    ->map(function (MaintenanceKitItem $item): array {
+                        $prod = $item->product;
+
+                        return [
+                            'product_id' => (int) $item->product_id,
+                            'sku' => $prod !== null ? $prod->sku : '',
+                            'name' => $prod !== null ? $prod->name : '',
+                            'quantity' => $this->calculator->roundUnit($item->quantity),
+                            'base_sale_price' => $this->calculator->roundUnit($prod !== null ? $prod->base_sale_price : '0'),
+                            'preferential_sale_price' => $this->calculator->roundUnit($prod !== null ? $prod->preferential_sale_price : '0'),
+                            'vip_sale_price' => $this->calculator->roundUnit($prod !== null ? $prod->vip_sale_price : '0'),
+                            'sunat_unit_code' => $prod !== null ? $prod->sunat_unit_code->value : 'NIU',
+                            'is_fractional' => $prod !== null && $prod->is_fractional,
+                        ];
+                    })
+                    ->values()
+                    ->all();
+
+                return [
+                    'id' => $kit->id,
+                    'code' => $kit->code,
+                    'name' => $kit->name,
+                    'items' => $kitItems,
+                ];
+            })
+            ->filter(static fn (array $kit): bool => $kit['items'] !== [])
+            ->values()
+            ->all();
 
         $initialProducts = $branchId !== null
             ? $this->posService->lookupProductsForBranch($branchId, '', 25)
@@ -110,9 +185,6 @@ final class PosController extends Controller
             ->all();
 
         $company = $this->companySettingsService->getSetting();
-        $defaultRate = TaxRate::query()->where('is_default', true)->where('is_active', true)->first();
-        $defaultIgvRate = $defaultRate instanceof TaxRate ? $this->calculator->roundTotal($defaultRate->rate) : '18.00';
-
         $lastIssued = $request->session()->get('pos_last_invoice');
         $openRegister = $branchId !== null
             ? $this->cashRegisterService->findOpenRegisterForBranch($branchId)
@@ -120,6 +192,8 @@ final class PosController extends Controller
 
         return Inertia::render('pos/index', [
             'initialProducts' => $initialProducts,
+            'pendingReceptions' => $pendingReceptions,
+            'maintenanceKits' => $maintenanceKits,
             'clients' => $clients,
             'banks' => $banks,
             'yapeAccounts' => $yapeAccounts,
@@ -130,11 +204,11 @@ final class PosController extends Controller
             ] : null,
             'canSubmit' => $isBranchScoped,
             'canRecordImmediatePayment' => $canRecordImmediatePayment,
-            'maxDiscountPercent' => $this->calculator->roundTotal($actor->maxDiscountPercent()),
+            'maxDiscountPercent' => '0.00',
             'taxContext' => [
                 'tax_regime' => $company->tax_regime->value,
-                'discriminates_igv' => $company->tax_regime->discriminatesIgv(),
-                'default_igv_rate' => $defaultIgvRate,
+                'discriminates_igv' => false,
+                'default_igv_rate' => '0.00',
                 'currency_symbol' => $company->currency_symbol,
             ],
             'lastIssued' => is_array($lastIssued) ? $lastIssued : null,
@@ -176,7 +250,7 @@ final class PosController extends Controller
 
         return redirect()
             ->route('pos.index')
-            ->with('success', "Documento POS {$invoice->full_number} emitido correctamente por {$invoice->currency_code->symbol()} {$invoice->total}.")
+            ->with('success', "Boleta {$invoice->full_number} generada en estado Pendiente de pago por {$invoice->currency_code->symbol()} {$invoice->total} y enviada a Caja.")
             ->with('pos_last_invoice', [
                 'id' => $invoice->id,
                 'full_number' => $invoice->full_number,

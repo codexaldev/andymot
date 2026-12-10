@@ -22,6 +22,7 @@ use App\Models\ServiceOrder;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\YapeAccount;
+use App\Services\Audit\OperationalAuditService;
 use App\Services\AuditLogger;
 use App\Services\Cash\CashRegisterService;
 use App\Services\Workshop\MechanicCommissionService;
@@ -50,6 +51,7 @@ final readonly class PaymentService
         private MechanicCommissionService $mechanicCommissionService,
         private DecimalCalculator $calculator,
         private AuditLogger $auditLogger,
+        private OperationalAuditService $operationalAuditService,
     ) {}
 
     /**
@@ -248,6 +250,17 @@ final readonly class PaymentService
 
             if ($validatedAllocations !== []) {
                 $this->mechanicCommissionService->syncForPaymentInvoices($payment->id, $actor);
+
+                foreach ($validatedAllocations as $entry) {
+                    $this->operationalAuditService->record(
+                        actor: $actor,
+                        action: 'invoice_collected',
+                        documentNumber: $entry['invoice']->full_number,
+                        description: "Cobró Boleta #{$entry['invoice']->full_number}",
+                        branchId: $branchId,
+                        occurredAt: $paidAt,
+                    );
+                }
             }
 
             $this->auditLogger->log(
