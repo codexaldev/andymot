@@ -43,6 +43,7 @@ import {
 import { ChartContainer } from '@/components/ui/chart';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { CHRISTMAS_THEME_ENABLED } from '@/config/theme';
 import { AppLayout } from '@/layouts/app-layout';
 import { formatMoney, roundTotal } from '@/lib/decimal';
 import {
@@ -51,6 +52,7 @@ import {
     TAX_REGIME_LABELS,
     USER_ROLE_LABELS,
 } from '@/lib/labels';
+import { cn } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { index as accountsPayableIndex } from '@/routes/accounts-payable';
 import { index as accountsReceivableIndex } from '@/routes/accounts-receivable';
@@ -156,7 +158,14 @@ export default function Dashboard({
             subtitle="Indicadores operativos, financieros y tributarios en tiempo real"
         >
             {/* Header context & date filter */}
-            <div className="flex flex-wrap items-end justify-between gap-4 rounded-lg border bg-card p-4">
+            <div
+                className={cn(
+                    'flex flex-wrap items-end justify-between gap-4 border bg-card p-4',
+                    CHRISTMAS_THEME_ENABLED
+                        ? 'rounded-2xl border-0 bg-white p-5 shadow-lg'
+                        : 'rounded-lg',
+                )}
+            >
                 <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="outline" className="gap-1.5">
@@ -210,7 +219,11 @@ export default function Dashboard({
                             type="date"
                             value={dateFrom}
                             onChange={(e) => setDateFrom(e.target.value)}
-                            className="h-9 w-36"
+                            className={cn(
+                                'h-9 w-36',
+                                CHRISTMAS_THEME_ENABLED &&
+                                    'rounded-xl border-slate-200 focus-visible:border-[#d4a853] focus-visible:ring-[#d4a853]/35',
+                            )}
                         />
                     </div>
                     <div className="space-y-1">
@@ -222,10 +235,22 @@ export default function Dashboard({
                             type="date"
                             value={dateTo}
                             onChange={(e) => setDateTo(e.target.value)}
-                            className="h-9 w-36"
+                            className={cn(
+                                'h-9 w-36',
+                                CHRISTMAS_THEME_ENABLED &&
+                                    'rounded-xl border-slate-200 focus-visible:border-[#d4a853] focus-visible:ring-[#d4a853]/35',
+                            )}
                         />
                     </div>
-                    <Button type="submit" size="sm" className="h-9">
+                    <Button
+                        type="submit"
+                        size="sm"
+                        className={cn(
+                            'h-9',
+                            CHRISTMAS_THEME_ENABLED &&
+                                'rounded-xl bg-[#b91c1c] px-4 font-semibold text-white shadow-sm hover:bg-[#991b1b] hover:opacity-100 focus-visible:border-[#d4a853] focus-visible:ring-[#d4a853]/40',
+                        )}
+                    >
                         <Calendar className="size-4" />
                         Filtrar
                     </Button>
@@ -245,7 +270,12 @@ export default function Dashboard({
 
             {/* Operational KPIs */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader className="pb-2">
                         <div className="flex items-center justify-between">
                             <CardDescription>
@@ -267,7 +297,11 @@ export default function Dashboard({
                         {auth.can.view_service_orders && (
                             <Link
                                 href={serviceOrdersIndex.url()}
-                                className="text-primary hover:underline"
+                                className={
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'font-medium text-[#0e5c3e] hover:text-[#116140] hover:underline'
+                                        : 'text-primary hover:underline'
+                                }
                             >
                                 Ver patio
                             </Link>
@@ -275,7 +309,12 @@ export default function Dashboard({
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader className="pb-2">
                         <div className="flex items-center justify-between">
                             <CardDescription>
@@ -292,7 +331,11 @@ export default function Dashboard({
                         {auth.can.view_inventory && (
                             <Link
                                 href={inventoryIndex.url()}
-                                className="text-primary hover:underline"
+                                className={
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'font-medium text-[#0e5c3e] hover:text-[#116140] hover:underline'
+                                        : 'text-primary hover:underline'
+                                }
                             >
                                 Inventario
                             </Link>
@@ -300,7 +343,12 @@ export default function Dashboard({
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader className="pb-2">
                         <div className="flex items-center justify-between">
                             <CardDescription>
@@ -317,7 +365,11 @@ export default function Dashboard({
                         {auth.can.view_reminders && (
                             <Link
                                 href={remindersIndex.url()}
-                                className="text-primary hover:underline"
+                                className={
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'font-medium text-[#0e5c3e] hover:text-[#116140] hover:underline'
+                                        : 'text-primary hover:underline'
+                                }
                             >
                                 Bandeja
                             </Link>
@@ -325,7 +377,12 @@ export default function Dashboard({
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader className="pb-2">
                         <div className="flex items-center justify-between">
                             <CardDescription>Caja del día</CardDescription>
@@ -349,7 +406,11 @@ export default function Dashboard({
                         {auth.can.view_cash_registers && (
                             <Link
                                 href={cashRegistersIndex.url()}
-                                className="text-primary hover:underline"
+                                className={
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'font-medium text-[#0e5c3e] hover:text-[#116140] hover:underline'
+                                        : 'text-primary hover:underline'
+                                }
                             >
                                 Ver caja
                             </Link>
@@ -360,7 +421,12 @@ export default function Dashboard({
 
             {/* Financial KPIs + Referential IGV (hidden in NRUS) */}
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader className="pb-2">
                         <div className="flex items-center justify-between">
                             <CardDescription>
@@ -377,7 +443,12 @@ export default function Dashboard({
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader className="pb-2">
                         <div className="flex items-center justify-between">
                             <CardDescription>
@@ -397,7 +468,11 @@ export default function Dashboard({
                         {auth.can.view_receivables && (
                             <Link
                                 href={accountsReceivableIndex.url()}
-                                className="text-primary hover:underline"
+                                className={
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'font-medium text-[#b91c1c] hover:text-[#991b1b] hover:underline'
+                                        : 'text-primary hover:underline'
+                                }
                             >
                                 Gestionar
                             </Link>
@@ -405,7 +480,12 @@ export default function Dashboard({
                     </CardContent>
                 </Card>
 
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader className="pb-2">
                         <div className="flex items-center justify-between">
                             <CardDescription>
@@ -422,7 +502,11 @@ export default function Dashboard({
                         {auth.can.view_payables && (
                             <Link
                                 href={accountsPayableIndex.url()}
-                                className="text-primary hover:underline"
+                                className={
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'font-medium text-[#b91c1c] hover:text-[#991b1b] hover:underline'
+                                        : 'text-primary hover:underline'
+                                }
                             >
                                 Gestionar
                             </Link>
@@ -434,7 +518,12 @@ export default function Dashboard({
             {/* Charts Grid */}
             <div className="grid gap-4 lg:grid-cols-2">
                 {/* 1. Sales Evolution by Document Type */}
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader>
                         <CardTitle className="text-base">
                             Evolución de ventas por comprobante
@@ -487,7 +576,12 @@ export default function Dashboard({
                 </Card>
 
                 {/* 2. Paid vs Credit & Payment Methods */}
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2 text-base">
                             <CreditCard className="size-4 text-primary" />
@@ -544,7 +638,12 @@ export default function Dashboard({
                 </Card>
 
                 {/* 3. Parts vs Labor (with Profit ONLY for general_admin) */}
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader>
                         <CardTitle className="text-base">
                             Repuestos vs. Mano de Obra
@@ -636,7 +735,12 @@ export default function Dashboard({
                 </Card>
 
                 {/* 4. Mechanic Performance */}
-                <Card>
+                <Card
+                    className={cn(
+                        CHRISTMAS_THEME_ENABLED &&
+                            'rounded-2xl border-0 bg-white shadow-lg',
+                    )}
+                >
                     <CardHeader className="flex flex-row items-center justify-between">
                         <div>
                             <CardTitle className="text-base">

@@ -74,3 +74,99 @@
         @apply bg-background text-foreground;
     }
 }
+
+/* ==========================================================================
+   Seasonal Christmas Theme (controlled by VITE_CHRISTMAS_THEME=true)
+   ========================================================================== */
+
+:root[data-theme='christmas'] {
+    --brand-primary: #0e5c3e;
+    --brand-primary-foreground: #ffffff;
+    --ring: #d4a853;
+}
+
+.christmas-forest-login-bg {
+    background-color: #04160e;
+    background-image: radial-gradient(
+        ellipse at 50% 42%,
+        #0a2e1f 0%,
+        #062116 48%,
+        #04160e 100%
+    );
+}
+
+.christmas-forest-dashboard-bg {
+    background-color: #04150e;
+    background-image: radial-gradient(
+        ellipse at 36% 18%,
+        #0a2e1f 0%,
+        #062116 46%,
+        #04150e 100%
+    );
+}
+
+@keyframes christmas-float {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+    50% {
+        transform: translate3d(0, -10px, 0) rotate(6deg);
+    }
+}
+
+@keyframes christmas-particle-drift {
+    0%,
+    100% {
+        transform: translate3d(0, 0, 0);
+        opacity: 0.55;
+    }
+    50% {
+        transform: translate3d(4px, -12px, 0);
+        opacity: 0.95;
+    }
+}
+
+@keyframes christmas-twinkle {
+    0%,
+    100% {
+        opacity: 0.72;
+    }
+    50% {
+        opacity: 1;
+    }
+}
+
+.christmas-float-flake {
+    pointer-events: none;
+    will-change: transform;
+
+    @media (prefers-reduced-motion: no-preference) {
+        animation: christmas-float var(--float-duration, 12s) ease-in-out
+            var(--float-delay, 0s) infinite;
+    }
+}
+
+.christmas-float-particle {
+    pointer-events: none;
+    will-change: transform, opacity;
+
+    @media (prefers-reduced-motion: no-preference) {
+        animation: christmas-particle-drift var(--float-duration, 10s)
+            ease-in-out var(--float-delay, 0s) infinite;
+    }
+}
+
+.christmas-light-bulb {
+    @media (prefers-reduced-motion: no-preference) {
+        animation: christmas-twinkle 4.5s ease-in-out infinite;
+    }
+}
+
+.christmas-light-delay-1 {
+    animation-delay: 1.4s;
+}
+
+.christmas-light-delay-2 {
+    animation-delay: 2.8s;
+}

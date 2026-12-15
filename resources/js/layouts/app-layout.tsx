@@ -11,7 +11,7 @@ import {
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { AlertBellMenu } from '@/components/alerts/alert-bell-menu';
-import { CompanyBrandMark } from '@/components/company-brand-mark';
+import { BrandLogo, ChristmasBackdrop } from '@/components/christmas';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,7 @@ import {
     getAuthorizedGroups,
     isModuleUrlActive,
 } from '@/config/navigation';
+import { CHRISTMAS_THEME_ENABLED } from '@/config/theme';
 import { useBrandTheme } from '@/hooks/use-brand-theme';
 import { TAX_REGIME_LABELS, USER_ROLE_LABELS } from '@/lib/labels';
 import { cn } from '@/lib/utils';
@@ -98,7 +99,14 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                 aria-label="Navegación principal"
                 className="flex flex-1 flex-col gap-1 overflow-y-auto p-3"
             >
-                <p className="px-3 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                <p
+                    className={cn(
+                        'px-3 pt-1 pb-1.5 text-[11px] font-semibold tracking-wider uppercase',
+                        CHRISTMAS_THEME_ENABLED
+                            ? 'text-emerald-200/60'
+                            : 'text-muted-foreground',
+                    )}
+                >
                     Áreas de trabajo
                 </p>
 
@@ -118,10 +126,17 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                                 href={group.directHref}
                                 onClick={onNavigate}
                                 className={cn(
-                                    'flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                                    'flex min-h-[44px] items-center gap-3 px-3 py-2 text-sm font-medium transition-colors',
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'rounded-xl'
+                                        : 'rounded-lg',
                                     isDirectActive
-                                        ? 'bg-primary text-primary-foreground shadow-xs'
-                                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                        ? CHRISTMAS_THEME_ENABLED
+                                            ? 'bg-[#116140] text-white shadow-sm'
+                                            : 'bg-primary text-primary-foreground shadow-xs'
+                                        : CHRISTMAS_THEME_ENABLED
+                                          ? 'text-emerald-50/80 hover:bg-white/5 hover:text-white'
+                                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                                 )}
                             >
                                 <GroupIcon className="size-4 shrink-0" />
@@ -141,10 +156,17 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                                 aria-expanded={isOpen}
                                 onClick={() => toggleGroup(group.slug)}
                                 className={cn(
-                                    'flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors',
+                                    'flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium transition-colors',
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'rounded-xl'
+                                        : 'rounded-lg',
                                     containsActiveRoute
-                                        ? 'bg-accent text-accent-foreground'
-                                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                        ? CHRISTMAS_THEME_ENABLED
+                                            ? 'bg-white/10 text-white'
+                                            : 'bg-accent text-accent-foreground'
+                                        : CHRISTMAS_THEME_ENABLED
+                                          ? 'text-emerald-50/80 hover:bg-white/5 hover:text-white'
+                                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                                 )}
                             >
                                 <span className="flex min-w-0 items-center gap-3">
@@ -155,7 +177,10 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                                 </span>
                                 <ChevronDown
                                     className={cn(
-                                        'size-4 shrink-0 text-muted-foreground transition-transform duration-150',
+                                        'size-4 shrink-0 transition-transform duration-150',
+                                        CHRISTMAS_THEME_ENABLED
+                                            ? 'text-emerald-200/60'
+                                            : 'text-muted-foreground',
                                         isOpen && 'rotate-180',
                                     )}
                                     aria-hidden="true"
@@ -163,7 +188,13 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                             </button>
 
                             {isOpen && (
-                                <div className="mt-0.5 ml-4 flex flex-col gap-0.5 border-l pl-2.5">
+                                <div
+                                    className={cn(
+                                        'mt-0.5 ml-4 flex flex-col gap-0.5 border-l pl-2.5',
+                                        CHRISTMAS_THEME_ENABLED &&
+                                            'border-white/15',
+                                    )}
+                                >
                                     {group.modules.map((mod) => {
                                         const ModIcon = mod.icon;
                                         const isActive = isModuleUrlActive(
@@ -177,10 +208,17 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                                                 href={mod.href}
                                                 onClick={onNavigate}
                                                 className={cn(
-                                                    'flex min-h-[40px] items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors',
+                                                    'flex min-h-[40px] items-center gap-2.5 px-2.5 py-2 text-sm font-medium transition-colors',
+                                                    CHRISTMAS_THEME_ENABLED
+                                                        ? 'rounded-xl'
+                                                        : 'rounded-md',
                                                     isActive
-                                                        ? 'bg-primary text-primary-foreground shadow-xs'
-                                                        : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                                                        ? CHRISTMAS_THEME_ENABLED
+                                                            ? 'bg-[#116140] text-white shadow-sm'
+                                                            : 'bg-primary text-primary-foreground shadow-xs'
+                                                        : CHRISTMAS_THEME_ENABLED
+                                                          ? 'text-emerald-50/75 hover:bg-white/5 hover:text-white'
+                                                          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                                                 )}
                                             >
                                                 <ModIcon className="size-4 shrink-0" />
@@ -204,43 +242,93 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
             <Head title={`${title} | ${company.trade_name}`} />
             <div className="flex min-h-screen bg-background text-foreground">
                 {/* Desktop sidebar */}
-                <aside className="hidden w-64 shrink-0 flex-col border-r bg-card lg:flex">
+                <aside
+                    className={cn(
+                        'hidden w-64 shrink-0 flex-col border-r lg:flex',
+                        CHRISTMAS_THEME_ENABLED
+                            ? 'border-white/10 bg-[#041810] text-white'
+                            : 'bg-card',
+                    )}
+                >
                     <Link
                         href="/dashboard"
-                        className="flex items-center gap-3 px-5 py-5 hover:bg-muted/40"
+                        className={cn(
+                            'flex items-center gap-3 px-5 py-5 transition-colors',
+                            CHRISTMAS_THEME_ENABLED
+                                ? 'hover:bg-white/5'
+                                : 'hover:bg-muted/40',
+                        )}
                     >
-                        <CompanyBrandMark
+                        <BrandLogo
                             tradeName={company.trade_name}
                             logoUrl={company.logo_url}
                             size="md"
                         />
                         <div className="min-w-0">
-                            <p className="truncate text-sm font-bold text-foreground">
+                            <p
+                                className={cn(
+                                    'truncate text-sm font-bold',
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'text-white'
+                                        : 'text-foreground',
+                                )}
+                            >
                                 {company.trade_name}
                             </p>
-                            <p className="truncate text-xs text-muted-foreground">
+                            <p
+                                className={cn(
+                                    'truncate text-xs',
+                                    CHRISTMAS_THEME_ENABLED
+                                        ? 'text-emerald-200/70'
+                                        : 'text-muted-foreground',
+                                )}
+                            >
                                 {TAX_REGIME_LABELS[company.tax_regime]}
                             </p>
                         </div>
                     </Link>
 
-                    <Separator />
+                    <Separator
+                        className={cn(CHRISTMAS_THEME_ENABLED && 'bg-white/10')}
+                    />
 
                     {renderNavigationList()}
 
-                    <Separator />
+                    <Separator
+                        className={cn(CHRISTMAS_THEME_ENABLED && 'bg-white/10')}
+                    />
 
                     <div className="space-y-3 p-4">
                         {auth.user && (
                             <div className="space-y-1">
-                                <p className="truncate text-sm font-medium text-foreground">
+                                <p
+                                    className={cn(
+                                        'truncate text-sm font-medium',
+                                        CHRISTMAS_THEME_ENABLED
+                                            ? 'text-white'
+                                            : 'text-foreground',
+                                    )}
+                                >
                                     {auth.user.name}
                                 </p>
-                                <p className="truncate text-xs text-muted-foreground">
+                                <p
+                                    className={cn(
+                                        'truncate text-xs',
+                                        CHRISTMAS_THEME_ENABLED
+                                            ? 'text-emerald-200/70'
+                                            : 'text-muted-foreground',
+                                    )}
+                                >
                                     {auth.user.email}
                                 </p>
                                 {auth.user.role && (
-                                    <Badge variant="secondary">
+                                    <Badge
+                                        variant="secondary"
+                                        className={cn(
+                                            CHRISTMAS_THEME_ENABLED &&
+                                                'border border-emerald-500/25 bg-emerald-900/70 text-emerald-100',
+                                        )}
+                                    >
                                         {USER_ROLE_LABELS[auth.user.role]}
                                     </Badge>
                                 )}
@@ -249,7 +337,11 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                         <Button
                             type="button"
                             variant="outline"
-                            className="min-h-[44px] w-full justify-start"
+                            className={cn(
+                                'min-h-[44px] w-full justify-start',
+                                CHRISTMAS_THEME_ENABLED &&
+                                    'rounded-xl border-white/15 bg-white/5 text-emerald-50 hover:bg-white/10 hover:text-white',
+                            )}
                             onClick={handleLogout}
                         >
                             <LogOut className="size-4" />
@@ -262,23 +354,36 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                 {mobileOpen && (
                     <div className="fixed inset-0 z-50 flex lg:hidden">
                         <div
-                            className="fixed inset-0 bg-slate-950/50"
+                            className="fixed inset-0 bg-slate-950/60"
                             onClick={() => setMobileOpen(false)}
                             aria-hidden="true"
                         />
-                        <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-card shadow-xl">
+                        <div
+                            className={cn(
+                                'relative z-10 flex w-72 max-w-[85vw] flex-col shadow-xl',
+                                CHRISTMAS_THEME_ENABLED
+                                    ? 'border-r border-white/10 bg-[#041810] text-white'
+                                    : 'bg-card',
+                            )}
+                        >
                             <div className="flex items-center justify-between px-4 py-4">
                                 <Link
                                     href="/dashboard"
                                     onClick={() => setMobileOpen(false)}
                                     className="flex items-center gap-2.5"
                                 >
-                                    <CompanyBrandMark
+                                    <BrandLogo
                                         tradeName={company.trade_name}
                                         logoUrl={company.logo_url}
                                         size="sm"
                                     />
-                                    <span className="text-sm font-bold">
+                                    <span
+                                        className={cn(
+                                            'text-sm font-bold',
+                                            CHRISTMAS_THEME_ENABLED &&
+                                                'text-white',
+                                        )}
+                                    >
                                         {company.trade_name}
                                     </span>
                                 </Link>
@@ -286,21 +391,37 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                                     type="button"
                                     variant="ghost"
                                     size="icon"
-                                    className="min-h-[44px] min-w-[44px]"
+                                    className={cn(
+                                        'min-h-[44px] min-w-[44px]',
+                                        CHRISTMAS_THEME_ENABLED &&
+                                            'text-emerald-100 hover:bg-white/10 hover:text-white',
+                                    )}
                                     aria-label="Cerrar menú"
                                     onClick={() => setMobileOpen(false)}
                                 >
                                     <X className="size-4" />
                                 </Button>
                             </div>
-                            <Separator />
+                            <Separator
+                                className={cn(
+                                    CHRISTMAS_THEME_ENABLED && 'bg-white/10',
+                                )}
+                            />
                             {renderNavigationList(() => setMobileOpen(false))}
-                            <Separator />
+                            <Separator
+                                className={cn(
+                                    CHRISTMAS_THEME_ENABLED && 'bg-white/10',
+                                )}
+                            />
                             <div className="p-3">
                                 <Button
                                     type="button"
                                     variant="outline"
-                                    className="min-h-[44px] w-full justify-start"
+                                    className={cn(
+                                        'min-h-[44px] w-full justify-start',
+                                        CHRISTMAS_THEME_ENABLED &&
+                                            'rounded-xl border-white/15 bg-white/5 text-emerald-50 hover:bg-white/10 hover:text-white',
+                                    )}
                                     onClick={handleLogout}
                                 >
                                     <LogOut className="size-4" />
@@ -312,32 +433,80 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                 )}
 
                 {/* Main workspace */}
-                <div className="flex min-w-0 flex-1 flex-col">
-                    <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b bg-card/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-card/80 sm:px-6">
-                        <div className="flex items-center gap-3">
+                <div
+                    className={cn(
+                        'relative flex min-w-0 flex-1 flex-col overflow-x-hidden',
+                        CHRISTMAS_THEME_ENABLED &&
+                            'christmas-forest-dashboard-bg',
+                    )}
+                >
+                    <ChristmasBackdrop variant="dashboard" />
+
+                    <header
+                        className={cn(
+                            'sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6',
+                            CHRISTMAS_THEME_ENABLED
+                                ? 'border-b border-white/10 bg-[#051d13]/80 backdrop-blur-md'
+                                : 'border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/80',
+                        )}
+                    >
+                        <div className="relative z-10 flex items-center gap-3">
                             <Button
                                 type="button"
                                 variant="ghost"
                                 size="icon"
-                                className="min-h-[44px] min-w-[44px] lg:hidden"
+                                className={cn(
+                                    'min-h-[44px] min-w-[44px] lg:hidden',
+                                    CHRISTMAS_THEME_ENABLED &&
+                                        'text-white hover:bg-white/10 hover:text-white',
+                                )}
                                 aria-label="Abrir menú"
                                 onClick={() => setMobileOpen(true)}
                             >
                                 <Menu className="size-5" />
                             </Button>
                             <div>
-                                <h1 className="text-lg font-semibold tracking-tight text-foreground">
-                                    {title}
-                                </h1>
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <h1
+                                        className={cn(
+                                            'text-lg font-semibold tracking-tight sm:text-xl',
+                                            CHRISTMAS_THEME_ENABLED
+                                                ? 'text-white'
+                                                : 'text-foreground',
+                                        )}
+                                    >
+                                        {title}
+                                    </h1>
+                                    {CHRISTMAS_THEME_ENABLED &&
+                                        title === 'Panel principal' && (
+                                            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-900/80 px-3 py-0.5 text-xs font-medium text-emerald-100">
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="size-1.5 rounded-full bg-emerald-400"
+                                                />
+                                                ¡Felices Fiestas!{' '}
+                                                <span aria-hidden="true">
+                                                    🎄
+                                                </span>
+                                            </span>
+                                        )}
+                                </div>
                                 {subtitle && (
-                                    <p className="hidden text-xs text-muted-foreground sm:block">
+                                    <p
+                                        className={cn(
+                                            'hidden text-xs sm:block',
+                                            CHRISTMAS_THEME_ENABLED
+                                                ? 'text-emerald-100/75'
+                                                : 'text-muted-foreground',
+                                        )}
+                                    >
                                         {subtitle}
                                     </p>
                                 )}
                             </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative z-10 flex flex-wrap items-center gap-2.5">
                             <AlertBellMenu />
                             {branchContext && branchContext.can_switch ? (
                                 <div className="w-60 sm:w-64">
@@ -347,7 +516,11 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                                     >
                                         <SelectTrigger
                                             aria-label="Selector de sucursal y contexto"
-                                            className="h-10 text-xs"
+                                            className={cn(
+                                                'h-10 text-xs',
+                                                CHRISTMAS_THEME_ENABLED &&
+                                                    'rounded-xl border-0 bg-white font-medium text-slate-800 shadow-md',
+                                            )}
                                         >
                                             <SelectValue placeholder="Seleccionar sucursal" />
                                         </SelectTrigger>
@@ -375,7 +548,11 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                             ) : branchContext?.current_branch ? (
                                 <Badge
                                     variant="outline"
-                                    className="gap-1.5 py-1"
+                                    className={cn(
+                                        'gap-1.5 py-1',
+                                        CHRISTMAS_THEME_ENABLED &&
+                                            'rounded-xl border-0 bg-white px-3 py-2 text-slate-800 shadow-md',
+                                    )}
                                 >
                                     <GitBranch className="size-3.5" />
                                     {branchContext.current_branch.code} —{' '}
@@ -385,7 +562,7 @@ export function AppLayout({ title, subtitle, children }: AppLayoutProps) {
                         </div>
                     </header>
 
-                    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
+                    <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 pb-16 sm:px-6">
                         {flash.success && (
                             <Alert variant="success">
                                 <CheckCircle2 />

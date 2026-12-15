@@ -3,7 +3,9 @@ import { Bell, Check, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CHRISTMAS_THEME_ENABLED } from '@/config/theme';
 import { ALERT_CATEGORY_LABELS, ALERT_SEVERITY_LABELS } from '@/lib/labels';
+import { cn } from '@/lib/utils';
 import {
     acknowledge as alertsAcknowledge,
     poll as alertsPoll,
@@ -154,7 +156,11 @@ export function AlertBellMenu() {
                 type="button"
                 variant="outline"
                 size="icon"
-                className="relative"
+                className={cn(
+                    'relative',
+                    CHRISTMAS_THEME_ENABLED &&
+                        'size-10 rounded-xl border-0 bg-white text-slate-800 shadow-md hover:bg-slate-50 hover:text-slate-900',
+                )}
                 onClick={() => setOpen((prev) => !prev)}
                 aria-label="Alertas del sistema"
                 title="Alertas del sistema"
